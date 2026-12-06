@@ -1,0 +1,27 @@
+{
+ "2023": {
+  "positions": 17655,
+  "quota": 37100,
+  "dup_removed": 0
+ },
+ "2024": {
+  "positions": 18948,
+  "quota": 39561,
+  "dup_removed": 0
+ },
+ "2025": {
+  "positions": 20810,
+  "quota": 39721,
+  "dup_removed": 0
+ },
+ "2026": {
+  "positions": 20714,
+  "quota": 38119,
+  "dup_removed": 0
+ },
+ "2027": {
+  "positions": 19426,
+  "quota": 35691,
+  "dup_removed": 0
+ }
+}

@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f5f0">
+<meta name="description" content="按个人条件逐条比对 2023–2027 国考职位表，查看可报岗位、专业匹配与近五年招录趋势。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="国考匹配台">
+<title>国考岗位匹配台 · 2023–2027</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap masthead-in">
+    <div class="brand">
+      <div class="seal" aria-hidden="true">考</div>
+      <div class="brand-text">
+        <h1>国考岗位匹配台</h1>
+        <p>2023–2027 职位表 · 按你的条件逐条比对</p>
+      </div>
+    </div>
+    <button class="profile-chip" id="btnProfile" type="button">
+      <span class="pdot"></span>
+      <span id="profileChipText">设置我的条件</span>
+      <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<nav class="tabs wrap" id="tabs" aria-label="主导航">
+  <button type="button" data-view="match" class="active">岗位匹配</button>
+  <button type="button" data-view="trend">五年趋势</button>
+  <button type="button" data-view="fav">我的收藏 <span class="tab-badge" id="favCount">0</span></button>
+  <button type="button" data-view="tools">工具与说明</button>
+</nav>
+
+<main class="wrap main">
+
+  <!-- ================= 匹配 ================= -->
+  <section id="view-match" class="view">
+    <div class="banner" id="banner">
+      <div class="banner-main">
+        <span class="banner-label">我的条件</span>
+        <span id="bannerText">尚未设置</span>
+        <span class="banner-gap" id="bannerGap" hidden></span>
+      </div>
+      <button type="button" class="link-btn" id="bannerEdit">修改</button>
+    </div>
+
+    <div class="stats" id="summary">
+      <div class="stat"><span class="stat-num" id="stPos">—</span><span class="stat-lab">可报岗位</span></div>
+      <div class="stat"><span class="stat-num" id="stQuota">—</span><span class="stat-lab">招录人数</span></div>
+      <div class="stat"><span class="stat-num" id="stFresh">—</span><span class="stat-lab">限应届岗位</span></div>
+      <div class="stat"><span class="stat-num" id="stMaybe">—</span><span class="stat-lab">专业待核对</span></div>
+    </div>
+
+    <div class="filterbar">
+      <div class="filter-line">
+        <div class="searchbox">
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13.2 13.2L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <input id="q" type="search" placeholder="搜部门 / 职位 / 专业" autocomplete="off">
+        </div>
+        <select id="yearSel" class="select" aria-label="年份"></select>
+        <button type="button" class="select prov-btn" id="provBtn">地区：全部</button>
+        <select id="sortSel" class="select" aria-label="排序">
+          <option value="fit">按贴合度</option>
+          <option value="comp">竞争低→高</option>
+          <option value="quota">招录人数多→少</option>
+          <option value="interest">兴趣契合高→低</option>
+        </select>
+        <button type="button" class="select more-btn" id="moreBtn">筛选</button>
+      </div>
+      <div class="filter-more" id="morePanel" hidden>
+        <label class="fld inline"><span>机构性质</span>
+          <select id="orgSel">
+            <option value="">全部</option>
+            <option>中央党群机关</option>
+            <option>中央国家行政机关（本级）</option>
+            <option>中央国家行政机关省级以下直属机构</option>
+            <option>参照公务员法管理事业单位</option>
+          </select>
+        </label>
+        <label class="fld inline"><span>专业匹配</span>
+          <select id="majorSel">
+            <option value="">全部</option>
+            <option value="yes">明确匹配</option>
+            <option value="maybe">需核对</option>
+          </select>
+        </label>
+        <label class="fld inline"><span>竞争估算</span>
+          <select id="compSel">
+            <option value="">全部</option>
+            <option value="35">较低</option>
+            <option value="55">中等及以下</option>
+            <option value="75">较高及以下</option>
+          </select>
+        </label>
+        <label class="chk"><input type="checkbox" id="freshOnly"><span>只看限应届</span></label>
+        <label class="chk"><input type="checkbox" id="quota3"><span>招录 ≥ 3 人</span></label>
+        <button type="button" class="link-btn" id="resetFilters">重置筛选</button>
+      </div>
+      <div class="active-filters" id="activeFilters"></div>
+    </div>
+
+    <div class="result-meta" id="resultMeta"></div>
+    <div class="results" id="results"></div>
+    <div class="load-more-wrap" id="loadMoreWrap" hidden>
+      <button type="button" class="btn ghost" id="loadMore">加载更多</button>
+    </div>
+    <div class="empty" id="empty" hidden>
+      <div class="empty-mark">∅</div>
+      <p>没有符合条件的岗位</p>
+      <p class="empty-sub">试试放宽地区、竞争或专业筛选</p>
+    </div>
+    <div class="skeleton-wrap" id="loading" hidden>
+      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+    </div>
+  </section>
+
+  <!-- ================= 趋势 ================= -->
+  <section id="view-trend" class="view" hidden>
+    <div class="section-head">
+      <h2>近五年趋势</h2>
+      <p>先看大盘，再看「以你的条件」逐年可报岗位的变化。</p>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h3>你的可报岗位 · 逐年</h3>
+        <span class="hint" id="trendHint"></span>
+      </div>
+      <div id="trendMine" class="trend-body">—</div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h3>国考大盘 · 逐年</h3>
+      </div>
+      <div id="trendAll" class="trend-body">—</div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h3>机会最多的部门</h3></div>
+      <div id="trendDept" class="trend-body">—</div>
+    </div>
+    <p class="foot-note">数字来自历年职位表原始文件；可报岗位按你当前档案的条件计算。历年"限应届"岗位按毕业当年回测，仅用于判断趋势，实际报考以当年公告和职位表为准。</p>
+  </section>
+
+  <!-- ================= 收藏 ================= -->
+  <section id="view-fav" class="view" hidden>
+    <div class="section-head">
+      <h2>我的收藏</h2>
+      <p>把要重点研究的岗位存下来，写备注，导出给家人或老师一起看。</p>
+    </div>
+    <div class="fav-actions">
+      <button type="button" class="btn" id="exportFav">导出 CSV</button>
+      <button type="button" class="btn ghost" id="copyFav">复制全部</button>
+      <button type="button" class="btn ghost danger" id="clearFav">清空</button>
+    </div>
+    <div id="favList" class="fav-list"></div>
+    <div class="empty" id="favEmpty" hidden>
+      <div class="empty-mark">☆</div>
+      <p>还没有收藏</p>
+      <p class="empty-sub">在岗位详情里点「收藏」即可</p>
+    </div>
+  </section>
+
+  <!-- ================= 工具 ================= -->
+  <section id="view-tools" class="view" hidden>
+    <div class="section-head">
+      <h2>工具与说明</h2>
+      <p>查岗位口碑、报名人数、官方公告，以及数据来源。</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h3>多引擎并排搜索</h3></div>
+      <div class="tool-search">
+        <input id="toolQ" type="search" placeholder="输入要查的内容，比如：天津 税务局 一级行政执法员 进面分数">
+        <div class="engine-picks" id="enginePicks">
+          <label class="chk"><input type="checkbox" value="baidu" checked><span>百度</span></label>
+          <label class="chk"><input type="checkbox" value="bing" checked><span>必应</span></label>
+          <label class="chk"><input type="checkbox" value="zhihu" checked><span>知乎</span></label>
+          <label class="chk"><input type="checkbox" value="xhs"><span>小红书</span></label>
+          <label class="chk"><input type="checkbox" value="google"><span>Google</span></label>
+        </div>
+        <div class="tool-actions">
+          <button type="button" class="btn" id="runSearch">生成检索链接</button>
+          <button type="button" class="btn ghost" id="openAll">全部打开</button>
+        </div>
+      </div>
+      <div id="searchLinks" class="search-links"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h3>常用入口</h3></div>
+      <div class="links-grid">
+        <a class="quick" href="https://www.scs.gov.cn/" target="_blank" rel="noopener">
+          <strong>国家公务员局</strong><span>公告、政策、面试名单</span>
+        </a>
+        <a class="quick" href="http://bm.scs.gov.cn/kl2027" target="_blank" rel="noopener">
+          <strong>国考报名系统</strong><span>报名、缴费、准考证</span>
+        </a>
+        <a class="quick" href="https://www.chsi.com.cn/" target="_blank" rel="noopener">
+          <strong>学信网</strong><span>学籍学历与学位认证</span>
+        </a>
+        <a class="quick" href="https://www.fenbi.com/" target="_blank" rel="noopener">
+          <strong>粉笔</strong><span>职位库、报名人数、模考</span>
+        </a>
+        <a class="quick" href="https://www.huatu.com/" target="_blank" rel="noopener">
+          <strong>华图</strong><span>历年职位表与进面分数</span>
+        </a>
+        <a class="quick" href="http://rsks.hrss.tj.gov.cn/" target="_blank" rel="noopener">
+          <strong>天津人事考试</strong><span>天津市考与事业单位</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h3>数据与口径</h3></div>
+      <div class="prose">
+        <p><strong>数据来源：</strong>中央机关及其直属机构 2023–2027 年度考试录用公务员职位表（原始 .xls / .xlsx 文件），共 <span id="dataTotal">—</span> 个岗位。岗位数、招录人数与官方公布一致。</p>
+        <p><strong>匹配口径：</strong>按学历、学位、专业目录、政治面貌、基层工作年限、服务基层项目、应届限制、性别限制逐条判断；专业按「数字媒体技术属计算机类（0809）、工学门类」比对，并区分本科目录与研究生目录中的 0809。</p>
+        <p><strong>竞争指数：</strong>由招录人数、限制条件数量、面试比例、地区热度等规则估算，<em>不是官方报名人数</em>。真实报名人数请以报名系统和粉笔等平台为准。</p>
+        <p><strong>免责：</strong>本工具用于缩小研究范围，不构成报考建议；最终以当年公告、职位表及招录机关解释为准。</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h3>本地数据</h3></div>
+      <div class="prose">
+        <p>你的档案、收藏、备注只保存在这台设备的浏览器里，不会上传。换设备需要重新设置。</p>
+        <button type="button" class="btn ghost danger" id="clearLocal">清除本地数据</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============ 个人档案 ============ -->
+<div class="modal" id="profileModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <h2>设置我的条件</h2>
+        <p>条件越准，筛出来的岗位越靠谱。全部保存在本地。</p>
+      </div>
+      <button type="button" class="icon-btn" id="profileClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-sec">
+        <h3>学历与专业</h3>
+        <div class="grid2">
+          <label class="fld"><span>最高学历</span>
+            <select id="fDegree">
+              <option value="1">大专</option>
+              <option value="2" selected>本科</option>
+              <option value="3">硕士研究生</option>
+              <option value="4">博士研究生</option>
+            </select>
+          </label>
+          <label class="fld"><span>学位</span>
+            <select id="fDegree2">
+              <option value="">无学位</option>
+              <option value="学士" selected>学士</option>
+              <option value="硕士">硕士</option>
+              <option value="博士">博士</option>
+            </select>
+          </label>
+        </div>
+        <label class="fld"><span>所学专业</span>
+          <input id="fMajor" type="text" placeholder="如：数字媒体技术" autocomplete="off">
+        </label>
+        <div class="quick-majors">
+          <button type="button" data-major="数字媒体技术">数字媒体技术 080906</button>
+          <button type="button" data-major="计算机科学与技术">计算机科学与技术</button>
+          <button type="button" data-major="软件工程">软件工程</button>
+          <button type="button" data-major="不限">其他</button>
+        </div>
+        <label class="fld"><span>毕业年份</span>
+          <input id="fGradYear" type="number" min="2020" max="2040" step="1">
+        </label>
+        <p class="sec-hint" id="gradHint"></p>
+      </div>
+
+      <div class="form-sec">
+        <h3>报考身份</h3>
+        <label class="chk"><input type="checkbox" id="fFresh"><span>我是应届毕业生（含择业期内）</span></label>
+        <div class="grid2">
+          <label class="fld"><span>政治面貌</span>
+            <select id="fPolitical">
+              <option>共青团员</option>
+              <option>中共党员</option>
+              <option>中共预备党员</option>
+              <option>群众</option>
+            </select>
+          </label>
+          <label class="fld"><span>基层工作年限</span>
+            <select id="fGrass">
+              <option value="0">0 年</option>
+              <option value="1">1 年</option>
+              <option value="2">2 年</option>
+              <option value="3">3 年</option>
+              <option value="5">5 年以上</option>
+            </select>
+          </label>
+        </div>
+        <label class="chk"><input type="checkbox" id="fFutureParty"><span>未来可能入党（把党员岗位也纳入参考）</span></label>
+        <label class="fld"><span>服务基层项目</span>
+          <select id="fProject">
+            <option>无</option>
+            <option>大学生村官</option>
+            <option>三支一扶</option>
+            <option>西部计划</option>
+            <option>特岗教师</option>
+            <option>退役士兵</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="form-sec">
+        <h3>基本信息</h3>
+        <div class="grid2">
+          <label class="fld"><span>性别</span>
+            <select id="fGender">
+              <option value="">不填</option>
+              <option value="男">男</option>
+              <option value="女">女</option>
+            </select>
+          </label>
+          <label class="fld"><span>户籍 / 生源地</span>
+            <select id="fHukou"><option value="">不填</option></select>
+          </label>
+        </div>
+        <div class="fld"><span>意向地区（可多选，不选＝全国）</span>
+          <div class="chip-grid" id="fProvs"></div>
+        </div>
+      </div>
+
+      <div class="form-sec">
+        <h3>性格与爱好</h3>
+        <p class="sec-hint">用来给岗位打「兴趣契合」标签，只作参考，不影响能不能报。</p>
+        <div class="chip-grid" id="fInterests"></div>
+        <label class="fld"><span>一句话描述自己</span>
+          <textarea id="fSelf" rows="2" placeholder="例如：喜欢写东西、爱研究电脑和剪辑视频，性格沉稳、坐得住"></textarea>
+        </label>
+        <div class="suggest-line" id="suggestLine"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="link-btn" id="resetProfile">恢复默认</button>
+      <div class="foot-btns">
+        <button type="button" class="btn ghost" id="cancelProfile">取消</button>
+        <button type="button" class="btn" id="saveProfile">保存并匹配</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 岗位详情 ============ -->
+<div class="drawer-mask" id="drawerMask" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-label="岗位详情">
+  <div class="drawer-head">
+    <button type="button" class="icon-btn" id="drawerClose" aria-label="关闭">✕</button>
+    <div class="drawer-kicker" id="dKicker"></div>
+    <h2 id="dTitle"></h2>
+    <div class="drawer-tags" id="dTags"></div>
+  </div>
+  <div class="drawer-body">
+    <div class="match-box" id="dMatch"></div>
+    <div class="kv" id="dKv"></div>
+    <div class="detail-sec" id="dNoteWrap" hidden>
+      <h3>备注 / 其他条件</h3>
+      <p class="note-text" id="dNote"></p>
+    </div>
+    <div class="detail-sec" id="dIntroWrap" hidden>
+      <h3>职位简介</h3>
+      <p class="note-text" id="dIntro"></p>
+    </div>
+    <div class="detail-sec">
+      <h3>同岗位近五年招录</h3>
+      <p class="hint" style="margin:-3px 0 8px">同单位、同职位名称的招录人数合计（含同名称的不同职位代码）</p>
+      <div id="dTrend" class="mini-trend">加载中…</div>
+    </div>
+    <div class="detail-sec">
+      <h3>去外面查一查</h3>
+      <div class="ext-links" id="dExt"></div>
+    </div>
+  </div>
+  <div class="drawer-foot">
+    <button type="button" class="btn ghost" id="dFav">收藏</button>
+    <button type="button" class="btn" id="dCopy">复制岗位信息</button>
+  </div>
+</aside>
+
+<!-- ============ 地区选择 ============ -->
+<div class="popover" id="provPop" hidden>
+  <div class="pop-head">
+    <strong>意向地区</strong>
+    <button type="button" class="link-btn" id="provAll">全选 / 清空</button>
+  </div>
+  <div class="chip-grid" id="provChips"></div>
+  <button type="button" class="btn" id="provDone">确定</button>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/matcher.js" defer></script>
+<script src="js/app.js" defer></script>
+</body>
+</html>
