@@ -24,12 +24,12 @@
     if (/仅限本科/.test(s)) return [2, 2];
     if (/仅限硕士/.test(s)) return [3, 3];
     if (/仅限博士/.test(s)) return [4, 4];
-    if (/大专及以上/.test(s)) return [1, 4];
-    if (/本科及以上/.test(s)) return [2, 4];
-    if (/硕士研究生及以上/.test(s)) return [3, 4];
+    if (/博士研究生|博士及以上|^博士$/.test(s)) return [4, 4];
     if (/本科或硕士研究生/.test(s)) return [2, 3];
     if (/大专或本科/.test(s)) return [1, 2];
-    if (/博士研究生/.test(s)) return [4, 4];
+    if (/大专及以上|专科及以上|大学专科以上|大专以上/.test(s)) return [1, 4];
+    if (/本科及以上|大学本科以上|本科以上/.test(s)) return [2, 4];
+    if (/硕士研究生及以上|硕士及以上|研究生及以上|^研究生$/.test(s)) return [3, 4];
     if (/本科/.test(s)) return [2, 2];
     return [1, 4];
   }
@@ -77,12 +77,12 @@
   function matchMajor(text, profile) {
     var t = norm(text);
     if (!t) return { ok: 'maybe', why: '专业字段为空，需查职位表原文' };
-    if (/不限|专业不限|无限制/.test(t)) return { ok: 'yes', why: '专业不限' };
 
     var segs = splitSegments(t);
     var cand = segs.filter(function (s) { return s.lv === 0 || s.lv === 2; })
       .map(function (s) { return s.t; }).join('|');
     if (!cand) return { ok: 'no', why: '该职位仅限研究生专业报考' };
+    if (/不限|专业不限|无限制/.test(cand)) return { ok: 'yes', why: '专业不限' };
 
     var my = profile._major || String(profile.major || '').replace(/\s/g, '');
     var myCode = profile._code || MAJOR_CODES[my] || '';
@@ -132,6 +132,15 @@
       if (isLeague) return { ok: true };
       if (isMember) return { ok: true, warn: '党员报团员岗，需向招录机关确认' };
       return { ok: false, why: '要求共青团员' };
+    }
+    if (s === '群众或共青团员') {
+      if (isLeague || p.political === '群众') return { ok: true };
+      if (isMember) return { ok: true, warn: '党员报“群众或团员”岗，需确认' };
+      return { ok: false, why: '要求群众或共青团员' };
+    }
+    if (s === '群众') {
+      if (p.political === '群众') return { ok: true };
+      return { ok: false, why: '要求群众身份' };
     }
     return { ok: true, warn: '政治面貌要求特殊，需核对' };
   }
@@ -188,6 +197,11 @@
     s += hot[v.pc] || 0;
     s += west[v.pc] || 0;
     if (v.e && v.e.indexOf('行政执法') >= 0) s += 3;
+    if (v.s != null) {
+      if (v.s >= 130) s += 10;
+      else if (v.s >= 120) s += 5;
+      else if (v.s <= 105) s -= 8;
+    }
     return Math.max(5, Math.min(95, Math.round(s)));
   }
 
@@ -206,7 +220,8 @@
       m: D.m[row[6]], g: D.g[row[7]], g2: D.g2[row[8]], pol: D.pol[row[9]],
       gr: D.gr[row[10]], pr: D.pr[row[11]], r: D.r[row[12]], w: D.w[row[13]],
       o: D.o[row[14]], a: D.a[row[15]], q: row[16], flags: row[17] || '',
-      tags: row[18] || '', pc: row[19]
+      tags: row[18] || '', pc: row[19],
+      s: row[20] == null || row[20] === '' ? null : row[20]
     };
     var flags = v.flags.split(',').filter(Boolean);
     var reasons = [];
@@ -278,7 +293,8 @@
       majorOk: mj.ok, majorWhy: mj.why,
       hasFresh: flags.indexOf('f') >= 0,
       hasHukou: flags.indexOf('h') >= 0,
-      hasCert: flags.indexOf('c') >= 0
+      hasCert: flags.indexOf('c') >= 0,
+      score: v.s
     };
   }
 

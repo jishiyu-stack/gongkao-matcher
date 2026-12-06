@@ -4,15 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f5f0">
-<meta name="description" content="按个人条件逐条比对 2023–2027 国考职位表，查看可报岗位、专业匹配与近五年招录趋势。">
+<meta name="description" content="按个人条件比对国考、天津市考、天津事业单位职位表，查看可报岗位、进面分数线与历年招录趋势。">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="国考匹配台">
-<title>国考岗位匹配台 · 2023–2027</title>
+<meta name="apple-mobile-web-app-title" content="公考匹配台">
+<title>公考岗位匹配台 · 国考 / 天津市考 / 天津事业单位</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css?v=13">
 </head>
 <body>
 
@@ -21,8 +21,8 @@
     <div class="brand">
       <div class="seal" aria-hidden="true">考</div>
       <div class="brand-text">
-        <h1>国考岗位匹配台</h1>
-        <p>2023–2027 职位表 · 按你的条件逐条比对</p>
+        <h1>公考岗位匹配台</h1>
+        <p>国考 · 天津市考 · 天津事业单位 · 按你的条件逐条比对</p>
       </div>
     </div>
     <button class="profile-chip" id="btnProfile" type="button">
@@ -35,10 +35,17 @@
 
 <nav class="tabs wrap" id="tabs" aria-label="主导航">
   <button type="button" data-view="match" class="active">岗位匹配</button>
-  <button type="button" data-view="trend">五年趋势</button>
+  <button type="button" data-view="trend">历年趋势</button>
   <button type="button" data-view="fav">我的收藏 <span class="tab-badge" id="favCount">0</span></button>
   <button type="button" data-view="tools">工具与说明</button>
 </nav>
+
+<div class="exam-bar wrap" id="examBar" role="tablist" aria-label="考试类型">
+  <button type="button" data-exam="gk" class="on">国考</button>
+  <button type="button" data-exam="tj">天津市考</button>
+  <button type="button" data-exam="sydw">天津事业单位</button>
+  <span class="exam-note" id="examNote"></span>
+</div>
 
 <main class="wrap main">
 
@@ -57,7 +64,7 @@
       <div class="stat"><span class="stat-num" id="stPos">—</span><span class="stat-lab">可报岗位</span></div>
       <div class="stat"><span class="stat-num" id="stQuota">—</span><span class="stat-lab">招录人数</span></div>
       <div class="stat"><span class="stat-num" id="stFresh">—</span><span class="stat-lab">限应届岗位</span></div>
-      <div class="stat"><span class="stat-num" id="stMaybe">—</span><span class="stat-lab">专业待核对</span></div>
+      <div class="stat"><span class="stat-num" id="stMaybe">—</span><span class="stat-lab" id="stLab4">专业待核对</span></div>
     </div>
 
     <div class="filterbar">
@@ -72,6 +79,7 @@
           <option value="fit">按贴合度</option>
           <option value="comp">竞争低→高</option>
           <option value="quota">招录人数多→少</option>
+          <option value="score">进面分低→高</option>
           <option value="interest">兴趣契合高→低</option>
         </select>
         <button type="button" class="select more-btn" id="moreBtn">筛选</button>
@@ -103,6 +111,7 @@
         </label>
         <label class="chk"><input type="checkbox" id="freshOnly"><span>只看限应届</span></label>
         <label class="chk"><input type="checkbox" id="quota3"><span>招录 ≥ 3 人</span></label>
+        <label class="chk"><input type="checkbox" id="scoredOnly"><span>只看有进面分</span></label>
         <button type="button" class="link-btn" id="resetFilters">重置筛选</button>
       </div>
       <div class="active-filters" id="activeFilters"></div>
@@ -126,8 +135,8 @@
   <!-- ================= 趋势 ================= -->
   <section id="view-trend" class="view" hidden>
     <div class="section-head">
-      <h2>近五年趋势</h2>
-      <p>先看大盘，再看「以你的条件」逐年可报岗位的变化。</p>
+      <h2>历年趋势</h2>
+      <p>先看大盘，再看「以你的条件」逐年可报岗位与进面分的变化。</p>
     </div>
     <div class="panel">
       <div class="panel-head">
@@ -221,9 +230,10 @@
     <div class="panel">
       <div class="panel-head"><h3>数据与口径</h3></div>
       <div class="prose">
-        <p><strong>数据来源：</strong>中央机关及其直属机构 2023–2027 年度考试录用公务员职位表（原始 .xls / .xlsx 文件），共 <span id="dataTotal">—</span> 个岗位。岗位数、招录人数与官方公布一致。</p>
-        <p><strong>匹配口径：</strong>按学历、学位、专业目录、政治面貌、基层工作年限、服务基层项目、应届限制、性别限制逐条判断；专业按「数字媒体技术属计算机类（0809）、工学门类」比对，并区分本科目录与研究生目录中的 0809。</p>
-        <p><strong>竞争指数：</strong>由招录人数、限制条件数量、面试比例、地区热度等规则估算，<em>不是官方报名人数</em>。真实报名人数请以报名系统和粉笔等平台为准。</p>
+        <p><strong>数据来源：</strong>国考 2023–2027 年度职位表、天津市考 2023–2027 年度职位表、天津市事业单位 2027 年度第一批集中招聘岗位计划表（原始 .xls / .xlsx 文件），共 <span id="dataTotal">—</span> 个岗位。</p>
+        <p><strong>进面分数线：</strong>国考 2023–2026 年取自官方面试人员名单中的「最低面试分数」，覆盖约 97% 的岗位；2027 年国考分数线尚未公布。天津的公务员和事业单位不公布逐岗位最低分，可参考同区/同类岗位。</p>
+        <p><strong>匹配口径：</strong>按学历、学位、专业目录、政治面貌、基层工作年限、服务基层项目、应届限制、性别限制、户籍要求逐条判断；专业按「数字媒体技术属计算机类（0809）、工学门类」比对，并区分本科目录与研究生目录中的 0809。</p>
+        <p><strong>竞争指数：</strong>由招录人数、限制条件数量、面试比例、地区热度、进面分等规则估算，<em>不是官方报名人数</em>。真实报名人数请以报名系统和粉笔等平台为准。</p>
         <p><strong>免责：</strong>本工具用于缩小研究范围，不构成报考建议；最终以当年公告、职位表及招录机关解释为准。</p>
       </div>
     </div>
@@ -406,7 +416,7 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="js/matcher.js" defer></script>
-<script src="js/app.js" defer></script>
+<script src="js/matcher.js?v=13" defer></script>
+<script src="js/app.js?v=13" defer></script>
 </body>
 </html>
