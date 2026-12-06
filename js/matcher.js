@@ -175,7 +175,7 @@
     return { ok: true, warn: '学位要求特殊，需核对' };
   }
 
-  function compScore(v, flags) {
+  function compScore(v, flags, examType) {
     var s = 50;
     var q = v.q || 0;
     if (q >= 10) s -= 14; else if (q >= 5) s -= 8; else if (q >= 2) s += 2; else s += 14;
@@ -197,10 +197,13 @@
     s += hot[v.pc] || 0;
     s += west[v.pc] || 0;
     if (v.e && v.e.indexOf('行政执法') >= 0) s += 3;
-    if (v.s != null) {
+    if (v.s != null && examType !== 'sk') {
       if (v.s >= 130) s += 10;
       else if (v.s >= 120) s += 5;
       else if (v.s <= 105) s -= 8;
+    }
+    if (v.ratio) {
+      s += Math.min(18, Math.round(Math.log(v.ratio + 1) / Math.LN10 * 5));
     }
     return Math.max(5, Math.min(95, Math.round(s)));
   }
@@ -213,7 +216,7 @@
   }
 
   /* 评估一个岗位。返回 null 表示硬性不符 */
-  function evaluate(row, D, p) {
+  function evaluate(row, D, p, examType) {
     var v = {
       code: row[0],
       d: D.d[row[1]], b: D.b[row[2]], p: D.p[row[3]], l: D.l[row[4]], e: D.e[row[5]],
@@ -221,7 +224,9 @@
       gr: D.gr[row[10]], pr: D.pr[row[11]], r: D.r[row[12]], w: D.w[row[13]],
       o: D.o[row[14]], a: D.a[row[15]], q: row[16], flags: row[17] || '',
       tags: row[18] || '', pc: row[19],
-      s: row[20] == null || row[20] === '' ? null : row[20]
+      s: row[20] == null || row[20] === '' ? null : row[20],
+      ratio: row[21] == null || row[21] === '' ? null : row[21],
+      city: D.city ? (D.city[row[22]] || '') : ''
     };
     var flags = v.flags.split(',').filter(Boolean);
     var reasons = [];
@@ -275,7 +280,7 @@
     if (flags.indexOf('c') >= 0) warns.push('岗位要求资格证书/技能证书，需核对');
     if (flags.indexOf('e') >= 0) warns.push('岗位要求相关工作经历，需核对');
 
-    var comp = compScore(v, flags);
+    var comp = compScore(v, flags, examType);
     var hit = [];
     if (p.interests && p.interests.length) {
       var tags = v.tags ? v.tags.split(',') : [];
@@ -294,7 +299,9 @@
       hasFresh: flags.indexOf('f') >= 0,
       hasHukou: flags.indexOf('h') >= 0,
       hasCert: flags.indexOf('c') >= 0,
-      score: v.s
+      score: v.s,
+      ratio: v.ratio,
+      city: v.city
     };
   }
 

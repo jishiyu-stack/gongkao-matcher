@@ -4,15 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f5f0">
-<meta name="description" content="按个人条件比对国考、天津市考、天津事业单位职位表，查看可报岗位、进面分数线与历年招录趋势。">
+<meta name="description" content="按个人条件比对国考、31 省省考、天津市考、天津事业单位职位表，支持地市筛选与地图选城市，查看可报岗位、进面分数线与报录比。">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="公考匹配台">
-<title>公考岗位匹配台 · 国考 / 天津市考 / 天津事业单位</title>
+<title>公考岗位匹配台 · 国考 / 省考 / 天津市考 / 天津事业单位</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css?v=15">
+<link rel="stylesheet" href="css/app.css?v=24">
 </head>
 <body>
 
@@ -22,7 +22,7 @@
       <div class="seal" aria-hidden="true">考</div>
       <div class="brand-text">
         <h1>公考岗位匹配台</h1>
-        <p>国考 · 天津市考 · 天津事业单位 · 按你的条件逐条比对</p>
+        <p>国考 · 省考 · 天津市考 · 天津事业单位 · 按你的条件逐条比对</p>
       </div>
     </div>
     <button class="profile-chip" id="btnProfile" type="button">
@@ -42,6 +42,7 @@
 
 <div class="exam-bar wrap" id="examBar" role="tablist" aria-label="考试类型">
   <button type="button" data-exam="gk" class="on">国考</button>
+  <button type="button" data-exam="sk">省考</button>
   <button type="button" data-exam="tj">天津市考</button>
   <button type="button" data-exam="sydw">天津事业单位</button>
   <span class="exam-note" id="examNote"></span>
@@ -75,11 +76,13 @@
         </div>
         <select id="yearSel" class="select" aria-label="年份"></select>
         <button type="button" class="select prov-btn" id="provBtn">地区：全部</button>
+        <select id="citySel" class="select city-sel" aria-label="城市"><option value="">城市：全部</option></select>
         <select id="sortSel" class="select" aria-label="排序">
           <option value="fit">按贴合度</option>
           <option value="comp">竞争低→高</option>
           <option value="quota">招录人数多→少</option>
           <option value="score">进面分低→高</option>
+          <option value="ratio">报录比低→高</option>
           <option value="interest">兴趣契合高→低</option>
         </select>
         <button type="button" class="select more-btn" id="moreBtn">筛选</button>
@@ -115,6 +118,20 @@
         <button type="button" class="link-btn" id="resetFilters">重置筛选</button>
       </div>
       <div class="active-filters" id="activeFilters"></div>
+    </div>
+
+    <div class="map-card">
+      <div class="map-head">
+        <div class="map-title">
+          <strong>地图选城市</strong>
+          <span class="hint" id="mapHint">点击省份放大，再点城市</span>
+        </div>
+        <button type="button" class="link-btn" id="mapReset" hidden>回到全国</button>
+      </div>
+      <div class="map-stage">
+        <svg id="chinaMap" viewBox="0 0 1000 780" role="img" aria-label="中国地图选城市"></svg>
+      </div>
+      <div class="map-cities" id="mapCities" hidden></div>
     </div>
 
     <div class="result-meta" id="resultMeta"></div>
@@ -228,10 +245,11 @@
     <div class="panel">
       <div class="panel-head"><h3>数据与口径</h3></div>
       <div class="prose">
-        <p><strong>数据来源：</strong>国考 2023–2027 年度职位表、天津市考 2023–2027 年度职位表、天津市事业单位 2027 年度第一批集中招聘岗位计划表（原始 .xls / .xlsx 文件），共 <span id="dataTotal">—</span> 个岗位。</p>
-        <p><strong>进面分数线：</strong>国考 2023–2026 年取自官方面试人员名单中的「最低面试分数」，覆盖约 97% 的岗位；2027 年国考分数线尚未公布。天津的公务员和事业单位不公布逐岗位最低分，可参考同区/同类岗位。</p>
+        <p><strong>数据来源：</strong>国考 2023–2027 年度职位表、省考 2026 年 26 省 / 2025 年 31 省职位表、天津市考 2023–2027 年度职位表、天津市事业单位 2027 年度第一批集中招聘岗位计划表，共 <span id="dataTotal">—</span> 个岗位。省考数据由 <a href="https://github.com/HA7CH/kaogong-pro" target="_blank" rel="noopener">@ha7ch/kaogong-pro</a>（MIT）整理自各省官方职位表，已用天津 2025/2026、河南 2026 官方职位表逐项核对岗位数与招录人数，三项完全一致。</p>
+        <p><strong>进面分数线与报录比：</strong>国考 2023–2026 年取自官方面试人员名单的逐岗位最低面试分数；省考进面分与报录比按省份收录，覆盖率各省不同（国考约 97%，省考约 19% 有进面分、14% 有报录比）；没有数据的岗位会明确提示，不做估算。</p>
+        <p><strong>交叉核验：</strong>省考数据用官方原表逐项对账，天津 2025（1,058 岗 / 2,043 人）、天津 2026（1,063 岗 / 1,796 人）、河南 2026（7,509 岗 / 10,429 人）的岗位数与招录人数完全一致。</p>
         <p><strong>匹配口径：</strong>按学历、学位、专业目录、政治面貌、基层工作年限、服务基层项目、应届限制、性别限制、户籍要求逐条判断；专业按「数字媒体技术属计算机类（0809）、工学门类」比对，并区分本科目录与研究生目录中的 0809。</p>
-        <p><strong>竞争指数：</strong>由招录人数、限制条件数量、面试比例、地区热度、进面分等规则估算，<em>不是官方报名人数</em>。真实报名人数请以报名系统和粉笔等平台为准。</p>
+        <p><strong>竞争指数：</strong>由招录人数、限制条件数量、面试比例、地区热度、报录比等规则估算，<em>不是官方报名人数</em>。真实报名人数以报名系统和粉笔等平台为准。</p>
         <p><strong>免责：</strong>本工具用于缩小研究范围，不构成报考建议；最终以当年公告、职位表及招录机关解释为准。</p>
       </div>
     </div>
@@ -414,7 +432,8 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="js/matcher.js?v=15" defer></script>
-<script src="js/app.js?v=15" defer></script>
+<script src="js/matcher.js?v=24" defer></script>
+<script src="js/map.js?v=24" defer></script>
+<script src="js/app.js?v=24" defer></script>
 </body>
 </html>

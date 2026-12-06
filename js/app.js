@@ -15,7 +15,7 @@
   var LS_PROFILE = 'gk_profile_v1';
   var LS_FAV = 'gk_fav_v1';
   var LS_HIS = 'gk_history_v1';
-  var DATA_VER = '20261206-1';
+  var DATA_VER = '20261206-5';
 
   var INTERESTS = ['文字', '宣传', '数据', '技术', '执法', '财务', '外事', '服务', '党建'];
   var DEGREE_LABEL = { 1: '大专', 2: '本科', 3: '硕士研究生', 4: '博士研究生' };
@@ -37,8 +37,7 @@
     self: ''
   };
 
-  var state = {
-    index: null,
+  var state = {    index: null,
     exam: 'gk',
     year: 2027,
     profile: null,
@@ -56,7 +55,7 @@
     favs: [],
     history: [],
     filters: {
-      q: '', provs: [], org: '', major: '', comp: 0, freshOnly: false, quota3: false,
+      q: '', provs: [], city: '', org: '', major: '', comp: 0, freshOnly: false, quota3: false,
       scored: false, sort: 'fit'
     }
   };
@@ -88,6 +87,8 @@
   }
 
   function tier(comp) { return comp <= 35 ? 'low' : comp <= 60 ? 'mid' : 'high'; }
+
+  var mapReady = false;
 
   function examMeta(e) {
     return state.index && state.index.exams ? state.index.exams[e] : null;
@@ -124,22 +125,34 @@
     setExamButtons(exam);
 
     var note = meta.name + ' · ' + ys[ys.length - 1] + '–' + ys[0] + ' 年职位表';
-    if (exam === 'sydw') {
+    if (exam === 'sk') {
+      note = y === 2026
+        ? '省考 · 2026 年 26 省（山西、甘肃、贵州、辽宁、陕西暂缺，可切 2025 年）'
+        : '省考 · 2025 年 31 省（全覆盖）';
+    } else if (exam === 'sydw') {
       var st = meta.stats[String(y)] || { positions: 0, quota: 0 };
       note = y + ' 年第一批集中招聘 · ' + st.positions + ' 岗 / ' + st.quota + ' 人';
     }
     $('#examNote').textContent = note;
 
-    $('#provBtn').hidden = exam !== 'gk';
+    var canGeo = exam === 'gk' || exam === 'sk';
+    $('.map-card').hidden = !canGeo;
+    $('#provBtn').hidden = !canGeo;
+    $('#citySel').hidden = !canGeo;
     var scoredLabel = $('#scoredOnly').closest('label');
-    if (scoredLabel) scoredLabel.hidden = exam !== 'gk';
+    if (scoredLabel) scoredLabel.hidden = !canGeo;
     var scoreOpt = $('#sortSel').querySelector('option[value="score"]');
-    if (scoreOpt) scoreOpt.disabled = exam !== 'gk';
-    if (exam !== 'gk' && $('#sortSel').value === 'score') {
+    if (scoreOpt) scoreOpt.disabled = !canGeo;
+    var ratioOpt = $('#sortSel').querySelector('option[value="ratio"]');
+    if (ratioOpt) ratioOpt.disabled = !canGeo;
+    if (!canGeo && ($('#sortSel').value === 'score' || $('#sortSel').value === 'ratio')) {
       $('#sortSel').value = 'fit';
       state.filters.sort = 'fit';
     }
-    if (exam !== 'gk') state.filters.provs = [];
+    if (!canGeo) {
+      state.filters.provs = [];
+      state.filters.city = '';
+    }
 
     return ensureData(exam, y).then(function () {
       recompute();
@@ -149,7 +162,7 @@
   function switchExam(exam) {
     if (exam === state.exam) return;
     state.filters = {
-      q: '', provs: [], org: '', major: '', comp: 0, freshOnly: false,
+      q: '', provs: [], city: '', org: '', major: '', comp: 0, freshOnly: false,
       quota3: false, scored: false, sort: 'fit'
     };
     state.page = 1;
@@ -163,6 +176,7 @@
     $('#sortSel').value = 'fit';
     $('#results').innerHTML = '';
     renderProvBtn();
+    renderCityOptions();
     $('#loading').hidden = false;
     activateExam(exam).then(function () {
       $('#loading').hidden = true;
@@ -224,11 +238,12 @@
     GK.prepare(state.profile);
     var out = [];
     for (var i = 0; i < D.rows.length; i++) {
-      var r = GK.evaluate(D.rows[i], D.dict, state.profile);
+      var r = GK.evaluate(D.rows[i], D.dict, state.profile, state.exam);
       if (r) { r.ri = i; out.push(r); }
     }
     state.results = out;
     state.page = 1;
+    renderCityOptions();
     applyFilters();
     renderSummary();
   }
@@ -239,6 +254,7 @@
     var out = state.results.filter(function (r) {
       var v = r.v;
       if (f.provs.length && f.provs.indexOf(v.pc) < 0) return false;
+      if (f.city && (v.pc + '|' + v.city) !== f.city) return false;
       if (f.org && v.o.indexOf(f.org) < 0) return false;
       if (f.major === 'yes' && r.majorOk !== 'yes') return false;
       if (f.major === 'maybe' && r.majorOk !== 'maybe') return false;
@@ -261,31 +277,142 @@
       if (sort === 'score') {
         return (a.score == null ? 999 : a.score) - (b.score == null ? 999 : b.score) || a.comp - b.comp;
       }
+      if (sort === 'ratio') {
+        return (a.ratio == null ? 1e9 : a.ratio) - (b.ratio == null ? 1e9 : b.ratio) || a.comp - b.comp;
+      }
       return b.fit - a.fit || a.comp - b.comp || b.v.q - a.v.q;
     });
 
     state.filtered = out;
     renderResults();
     renderActiveFilters();
+    syncMap();
+  }
+
+  function renderCityOptions() {
+    var sel = $('#citySel');
+    if (!sel) return;
+    var canGeo = state.exam === 'gk' || state.exam === 'sk';
+    sel.hidden = !canGeo;
+    if (!canGeo) {
+      sel.innerHTML = '<option value="">城市：全部</option>';
+      state.filters.city = '';
+      return;
+    }
+    var seen = {};
+    state.results.forEach(function (r) {
+      if (!r.v.city) return;
+      if (state.filters.provs.length && state.filters.provs.indexOf(r.v.pc) < 0) return;
+      seen[r.v.pc + '|' + r.v.city] = r.v.city;
+    });
+    var keys = Object.keys(seen).sort();
+    sel.innerHTML = '<option value="">城市：全部</option>' + keys.map(function (k) {
+      return '<option value="' + esc(k) + '">' + esc(seen[k]) + '</option>';
+    }).join('');
+    if (state.filters.city && !seen[state.filters.city]) state.filters.city = '';
+    sel.value = state.filters.city || '';
+  }
+
+  function mapCounts() {
+    var pc = {}, city = {};
+    state.results.forEach(function (r) {
+      pc[r.v.pc] = (pc[r.v.pc] || 0) + 1;
+      if (r.v.city) city[r.v.pc + '|' + r.v.city] = (city[r.v.pc + '|' + r.v.city] || 0) + 1;
+    });
+    return { pc: pc, city: city };
+  }
+
+  function syncMap() {    if (!mapReady || !window.GKMap) return;
+    var c = mapCounts();
+    GKMap.updateCounts(c.pc, c.city);
+    var pc = state.filters.provs.length === 1 ? state.filters.provs[0] : '';
+    var city = '';
+    if (state.filters.city) city = state.filters.city.split('|')[1] || '';
+    GKMap.setSelection(pc, city);
+    renderMapCityChips(pc, city);
+    $('#mapReset').hidden = !pc;
+  }
+
+  function renderMapCityChips(pc, city) {
+    var box = $('#mapCities');
+    if (!box) return;
+    if (!pc) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    var counts = {};
+    state.results.forEach(function (r) {
+      if (r.v.pc === pc && r.v.city) counts[r.v.city] = (counts[r.v.city] || 0) + 1;
+    });
+    var items = Object.keys(counts).map(function (c) { return { c: c, n: counts[c] }; })
+      .sort(function (a, b) { return b.n - a.n; });
+    if (!items.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = items.slice(0, 24).map(function (x) {
+      return '<button type="button" class="city-chip' + (x.c === city ? ' on' : '') +
+        '" data-city="' + esc(x.c) + '">' + esc(x.c) + ' <b>' + x.n + '</b></button>';
+    }).join('');
+  }
+
+  function initMap() {
+    Promise.all([getJSON('data/map/china.json'), getJSON('data/map/cities.json')]).then(function (res) {
+      GKMap.init($('#chinaMap'), {
+        onProvince: function (pc) {
+          state.filters.provs = [pc];
+          state.filters.city = '';
+          state.page = 1;
+          renderProvBtn();
+          renderCityOptions();
+          applyFilters();
+          scrollToResults();
+        },
+        onCity: function (pc, city) {
+          state.filters.provs = [pc];
+          state.filters.city = pc + '|' + city;
+          state.page = 1;
+          renderProvBtn();
+          renderCityOptions();
+          applyFilters();
+          scrollToResults();
+        }
+      });
+      GKMap.setData(res[0], res[1]);
+      mapReady = true;
+      syncMap();
+    }).catch(function () {
+      $('#mapHint').textContent = '地图加载失败，可继续用地区筛选';
+    });
   }
 
   /* ---------- 渲染：统计 ---------- */
 
   function renderSummary() {
-    var n = state.results.length, q = 0, fresh = 0, maybe = 0, scored = 0;
+    var n = state.results.length, q = 0, fresh = 0, maybe = 0, scored = 0, ratioed = 0;
     for (var i = 0; i < state.results.length; i++) {
       var r = state.results[i];
       q += r.v.q;
       if (r.hasFresh) fresh++;
       if (r.majorOk === 'maybe') maybe++;
       if (r.score != null) scored++;
+      if (r.ratio != null) ratioed++;
     }
     $('#stPos').textContent = fmt(n);
     $('#stQuota').textContent = fmt(q);
     $('#stFresh').textContent = fmt(fresh);
-    var hasScore = state.exam === 'gk' && scored > 0;
-    $('#stLab4').textContent = hasScore ? '有进面分' : '专业待核对';
-    $('#stMaybe').textContent = fmt(hasScore ? scored : maybe);
+    var lab = '专业待核对', val = maybe;
+    if (state.exam === 'sk') {
+      if (ratioed) { lab = '有报录比'; val = ratioed; }
+      else if (scored) { lab = '有进面分'; val = scored; }
+    } else if (state.exam === 'gk' && scored) {
+      lab = '有进面分'; val = scored;
+    }
+    $('#stLab4').textContent = lab;
+    $('#stMaybe').textContent = fmt(val);
   }
 
   /* ---------- 渲染：结果 ---------- */
@@ -324,8 +451,10 @@
       }
       var tags = '<span class="tag blue">' + esc(v.g) + '</span>' +
         (state.exam === 'gk' ? '<span class="tag">' + esc(v.w) + '</span>' : '') +
+        (state.exam === 'sk' && v.city ? '<span class="tag">' + esc(v.city) + '</span>' : '') +
         (v.r ? '<span class="tag">' + (state.exam === 'gk' ? '面试 ' : '比例 ') + esc(v.r) + '</span>' : '') +
         (r.score != null ? '<span class="tag score">进面 ' + r.score + '</span>' : '') +
+        (r.ratio ? '<span class="tag ratio">报录 ' + (r.ratio >= 10 ? Math.round(r.ratio) : r.ratio.toFixed(1)) + ':1</span>' : '') +
         (r.hasFresh ? '<span class="tag amber">限应届</span>' : '') +
         (r.majorOk === 'maybe' ? '<span class="tag amber">专业待核对</span>' : '') +
         r.hitTags.map(function (t) { return '<span class="interest-tag">' + esc(t) + '</span>'; }).join('');
@@ -389,8 +518,16 @@
     box.innerHTML = html;
   }
 
-  function goPage(p) {
-    var totalPages = Math.max(1, Math.ceil(state.filtered.length / state.pageSize));
+  function scrollToResults() {
+    setTimeout(function () {
+      var m = $('#resultMeta');
+      if (!m) return;
+      var y = m.getBoundingClientRect().top + window.pageYOffset - 76;
+      window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+    }, 150);
+  }
+
+  function goPage(p) {    var totalPages = Math.max(1, Math.ceil(state.filtered.length / state.pageSize));
     var target = clamp(p, 1, totalPages);
     if (target === state.page) return;
     state.page = target;
@@ -410,6 +547,7 @@
       var names = f.provs.map(provName).slice(0, 3).join('、');
       chips.push({ k: 'prov', t: '地区：' + names + (f.provs.length > 3 ? ' 等' + f.provs.length + '个' : '') });
     }
+    if (f.city) chips.push({ k: 'city', t: '城市：' + (f.city.split('|')[1] || '') });
     if (f.org) chips.push({ k: 'org', t: '机构：' + f.org });
     if (f.major) chips.push({ k: 'major', t: f.major === 'yes' ? '专业：明确匹配' : '专业：需核对' });
     if (f.comp) chips.push({ k: 'comp', t: '竞争 ≤ ' + f.comp });
@@ -449,7 +587,9 @@
       '<span class="tag blue">招 ' + v.q + ' 人</span>' +
       '<span class="tag">' + esc(v.g) + '</span>' +
       (state.exam === 'gk' ? '<span class="tag">' + esc(v.w) + '</span>' : '') +
+      (state.exam === 'sk' && v.city ? '<span class="tag">' + esc(v.city) + '</span>' : '') +
       (r.score != null ? '<span class="tag score">进面 ' + r.score + ' 分</span>' : '') +
+      (r.ratio ? '<span class="tag ratio">报录 ' + (r.ratio >= 10 ? Math.round(r.ratio) : r.ratio.toFixed(1)) + ':1</span>' : '') +
       '<span class="comp-tier tier-' + tier(r.comp) + '">竞争 ' + r.comp + ' · ' + esc(r.compLabel) + '（估算）</span>';
 
     var lines = [];
@@ -463,6 +603,8 @@
       lines.push(['ok', '进面分数线：' + r.score + ' 分（该岗位首批面试人员最低分）']);
     } else if (state.exam === 'gk') {
       lines.push(['warn', state.year === 2027 ? '2027 年度进面分数线尚未公布' : '该岗位未公布进面分（可能无人进面或职位取消）']);
+    } else if (state.exam === 'sk') {
+      lines.push(['warn', '该省未公布逐岗位进面分，可参考同类岗位或省级合格线']);
     } else {
       lines.push(['warn', '该考试未公布逐岗位进面分，可参考同区/同类岗位']);
     }
@@ -478,10 +620,14 @@
       ['招录人数', v.q + ' 人'],
       ['职位代码', v.code],
       ['工作地点', v.w],
-      ['性质 / 类别', v.o],      ['层级 / 等级', v.l],
+      ['地市', v.city],
+      ['性质 / 类别', v.o],
+      ['层级 / 等级', v.l],
       ['考试 / 笔试科目', v.e],
       ['职位类别', v.a],
-      [state.exam === 'gk' ? '面试比例' : '比例', v.r],      ['学历', v.g],
+      [state.exam === 'gk' ? '面试比例' : '比例', v.r],
+      ['报录比', r.ratio ? (r.ratio >= 10 ? Math.round(r.ratio) : r.ratio.toFixed(1)) + ':1' : ''],
+      ['学历', v.g],
       ['专业', v.m]
     ].filter(function (p) { return p[1] != null && String(p[1]).trim() !== ''; });
     $('#dKv').innerHTML = kv.map(function (p) {
@@ -910,7 +1056,7 @@
         return ensureData(exam, y).then(function (D) {
           var n = 0, q = 0, sSum = 0, sN = 0;
           for (var i = 0; i < D.rows.length; i++) {
-            var r = GK.evaluate(D.rows[i], D.dict, state.profile);
+            var r = GK.evaluate(D.rows[i], D.dict, state.profile, state.exam);
             if (r) {
               n++;
               q += r.v.q;
@@ -1027,6 +1173,7 @@
     } catch (e) { state.history = []; }
 
     bindEvents();
+    initMap();
 
     getJSON('data/index.json').then(function (idx) {
       state.index = idx;
@@ -1166,12 +1313,13 @@
     $('#scoredOnly').addEventListener('change', function () { state.filters.scored = $('#scoredOnly').checked; state.page = 1; applyFilters(); });
 
     $('#resetFilters').addEventListener('click', function () {
-      state.filters = { q: '', provs: [], org: '', major: '', comp: 0, freshOnly: false, quota3: false, scored: false, sort: 'fit' };
+      state.filters = { q: '', provs: [], city: '', org: '', major: '', comp: 0, freshOnly: false, quota3: false, scored: false, sort: 'fit' };
       $('#q').value = ''; $('#orgSel').value = ''; $('#majorSel').value = ''; $('#compSel').value = '';
       $('#freshOnly').checked = false; $('#quota3').checked = false; $('#scoredOnly').checked = false;
       $('#sortSel').value = 'fit';
       state.page = 1;
       renderProvBtn();
+      renderCityOptions();
       applyFilters();
     });
 
@@ -1179,7 +1327,8 @@
       var b = e.target.closest('button[data-k]');
       if (!b) return;
       var k = b.dataset.k;
-      if (k === 'prov') { state.filters.provs = []; renderProvBtn(); }
+      if (k === 'prov') { state.filters.provs = []; state.filters.city = ''; renderProvBtn(); renderCityOptions(); }
+      if (k === 'city') { state.filters.city = ''; $('#citySel').value = ''; }
       if (k === 'org') { state.filters.org = ''; $('#orgSel').value = ''; }
       if (k === 'major') { state.filters.major = ''; $('#majorSel').value = ''; }
       if (k === 'comp') { state.filters.comp = 0; $('#compSel').value = ''; }
@@ -1241,9 +1390,38 @@
     });
     $('#provDone').addEventListener('click', function () {
       state.filters.provs = $$('#provChips .chip.on').map(function (c) { return c.dataset.code; });
+      state.filters.city = '';
       $('#provPop').hidden = true;
       state.page = 1;
       renderProvBtn();
+      renderCityOptions();
+      applyFilters();
+    });
+
+    $('#citySel').addEventListener('change', function () {
+      state.filters.city = $('#citySel').value;
+      state.page = 1;
+      applyFilters();
+    });
+
+    $('#mapReset').addEventListener('click', function () {
+      state.filters.provs = [];
+      state.filters.city = '';
+      state.page = 1;
+      renderProvBtn();
+      renderCityOptions();
+      applyFilters();
+      if (window.GKMap) GKMap.reset();
+    });
+
+    $('#mapCities').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-city]');
+      if (!b) return;
+      var pc = state.filters.provs[0];
+      if (!pc) return;
+      state.filters.city = pc + '|' + b.dataset.city;
+      state.page = 1;
+      renderCityOptions();
       applyFilters();
     });
     document.addEventListener('click', function (e) {
