@@ -221,7 +221,7 @@
         (r.hasFresh ? '<span class="tag amber">限应届</span>' : '') +
         (r.majorOk === 'maybe' ? '<span class="tag amber">专业待核对</span>' : '') +
         r.hitTags.map(function (t) { return '<span class="interest-tag">' + esc(t) + '</span>'; }).join('');
-      return '<article class="card" data-idx="' + idx + '">' +
+      return '<article class="card" data-idx="' + idx + '" tabindex="0" role="button">' +
         '<div class="card-main">' +
         '<div class="card-kicker">' + esc(v.d) + ' · ' + esc(v.b) + '</div>' +
         '<div class="card-title">' + esc(v.p) + '<span class="qty">招 ' + v.q + '</span></div>' +
@@ -567,8 +567,8 @@
     el.textContent = y + ' 年毕业 · 预计 ' + (y - 1) + ' 年 10 月报名、11 月底笔试';
   }
 
-  function fillProfileForm() {
-    var p = state.profile;
+  function fillProfileForm(p) {
+    p = p || state.profile;
     $('#fDegree').value = String(p.degreeLevel);
     $('#fDegree2').value = p.degree2 || '';
     $('#fMajor').value = p.major || '';
@@ -886,9 +886,8 @@
     $('#cancelProfile').addEventListener('click', closeProfile);
     $('#saveProfile').addEventListener('click', commitProfile);
     $('#resetProfile').addEventListener('click', function () {
-      state.profile = Object.assign({}, DEFAULT_PROFILE);
-      fillProfileForm();
-      toast('已恢复默认，记得点保存');
+      fillProfileForm(Object.assign({}, DEFAULT_PROFILE));
+      toast('已填入默认值，点「保存并匹配」才生效');
     });
 
     $('#profileModal').addEventListener('click', function (e) {
@@ -992,6 +991,15 @@
     $('#results').addEventListener('click', function (e) {
       var card = e.target.closest('.card');
       if (!card) return;
+      var r = state.filtered[parseInt(card.dataset.idx, 10)];
+      if (r) openDrawer(r);
+    });
+
+    $('#results').addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var card = e.target.closest('.card');
+      if (!card) return;
+      e.preventDefault();
       var r = state.filtered[parseInt(card.dataset.idx, 10)];
       if (r) openDrawer(r);
     });

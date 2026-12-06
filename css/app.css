@@ -303,6 +303,7 @@ h1,h2,h3{font-family:var(--serif);font-weight:700;margin:0}
   .modal{padding:0;align-items:flex-end}
   .modal-card{max-height:94vh;border-radius:18px 18px 0 0}
   .modal-head,.modal-body,.modal-foot{padding-left:16px;padding-right:16px}
+  .searchbox input,.fld input,.fld select,.fld textarea,.tool-search>input,.select{font-size:16px}
   .bars{gap:8px}
   .bar-val{font-size:12px}
   .dept-bar{grid-template-columns:minmax(90px,1.2fr) 2fr 40px;gap:7px}
