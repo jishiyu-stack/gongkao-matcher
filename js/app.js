@@ -15,6 +15,7 @@
   var LS_PROFILE = 'gk_profile_v1';
   var LS_FAV = 'gk_fav_v1';
   var LS_HIS = 'gk_history_v1';
+  var DATA_VER = '20261206-1';
 
   var INTERESTS = ['文字', '宣传', '数据', '技术', '执法', '财务', '外事', '服务', '党建'];
   var DEGREE_LABEL = { 1: '大专', 2: '本科', 3: '硕士研究生', 4: '博士研究生' };
@@ -63,7 +64,8 @@
   /* ---------- 通用 ---------- */
 
   function getJSON(url) {
-    return fetch(url).then(function (res) {
+    var sep = url.indexOf('?') >= 0 ? '&' : '?';
+    return fetch(url + sep + 'v=' + DATA_VER).then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + url);
       return res.json();
     });
