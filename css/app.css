@@ -93,6 +93,15 @@ h1,h2,h3{font-family:var(--serif);font-weight:700;margin:0}
 .stat-btn{cursor:pointer;transition:border-color .15s}
 .stat-btn:hover{border-color:#cfc8ba}
 .stat-btn.on{border-color:var(--amber);background:#fffdf7}
+.stat-sub{display:block;font-size:10px;color:var(--muted);margin-top:2px;letter-spacing:.2px}
+
+/* 列表范围页签 */
+.list-tabs{display:flex;gap:4px;background:#efece5;border-radius:9px;padding:3px;margin:0 0 10px}
+.list-tabs button{flex:1;border:0;background:transparent;border-radius:7px;padding:7px 8px;font-size:12.5px;color:var(--ink-2);white-space:nowrap}
+.list-tabs button b{font-weight:600;margin-left:3px;font-variant-numeric:tabular-nums}
+.list-tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(40,35,25,.12)}
+.tag.notice{background:#eef3f8;color:#3d6b93}
+.mk-notice{color:#3d6b93}
 
 /* ============ 筛选 ============ */
 .filterbar{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;box-shadow:var(--shadow);margin-bottom:14px}
@@ -386,9 +395,25 @@ h1,h2,h3{font-family:var(--serif);font-weight:700;margin:0}
   .pager-jump{margin-left:0;flex-basis:100%;justify-content:center}
   .banner{position:relative;padding-right:58px}
   .banner .link-btn{position:absolute;top:12px;right:14px}
-  .stats{grid-template-columns:repeat(2,1fr);gap:9px}
-  .stat{padding:11px 13px}
-  .stat-num{font-size:22px}
+  .stats{grid-template-columns:repeat(4,1fr);gap:6px}
+  .stat{padding:8px 9px}
+  .stat-num{font-size:19px}
+  .stat-lab{font-size:10px}
+  .stat-sub{font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .masthead-in{padding-top:10px;padding-bottom:8px;gap:10px}
+  .main{padding-top:10px}
+  .banner{padding:7px 58px 7px 12px;margin-bottom:8px}
+  .banner-main{display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .banner-label{margin-right:6px}
+  .year-banner{padding:8px 10px;gap:8px;margin-bottom:8px}
+  .yb-text p{display:none}
+  .yb-text strong{font-size:12.5px}
+  .yb-modes button{padding:5px 9px;font-size:11.5px}
+  .filterbar{padding:8px;margin-bottom:8px}
+  .list-tabs{margin-bottom:8px}
+  .map-card.collapsed{padding:8px 12px}
+  .map-head .hint{font-size:10px}
+  .list-tabs button{padding:6px 4px;font-size:11.5px}
   .filterbar{padding:10px}
   .filter-line{gap:7px}
   .searchbox{flex:1 1 100%;order:-1}

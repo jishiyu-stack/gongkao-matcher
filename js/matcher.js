@@ -292,6 +292,7 @@
     var flags = v.flags.split(',').filter(Boolean);
     var fails = [];
     var warns = [];
+    var notices = [];
 
     // 学历
     var range = degreeRange(v.g);
@@ -334,7 +335,7 @@
       } else if (ctx.strictYear && examYear && p.gradYear && examYear !== p.gradYear) {
         fails.push('应届：限当年度应届毕业生（你 ' + p.gradYear + ' 年毕业）');
       } else {
-        warns.push('限应届毕业生，需在毕业当年报考');
+        notices.push('限应届毕业生，需在毕业当年报考');
       }
     }
 
@@ -347,7 +348,7 @@
       if (p.gender === '男') fails.push('性别：岗位限女性');
       else if (!p.gender) warns.push('岗位限女性，请核对');
     }
-    if (flags.indexOf('gs') >= 0) warns.push('岗位注明适合特定性别，需核对');
+    if (flags.indexOf('gs') >= 0) notices.push('岗位注明适合特定性别，需核对');
     if (flags.indexOf('h') >= 0) warns.push('岗位有户籍/生源要求，需核对备注');
     if (flags.indexOf('c') >= 0) warns.push('岗位要求资格证书/技能证书，需核对');
     if (flags.indexOf('e') >= 0) warns.push('岗位要求相关工作经历，需核对');
@@ -366,7 +367,7 @@
     var status = fails.length ? 'fail' : (warns.length ? 'pending' : 'ok');
 
     return {
-      v: v, fails: fails, warns: warns, status: status,
+      v: v, fails: fails, warns: warns, notices: notices, status: status,
       comp: comp, compLabel: compLabel(comp), compBasis: basis,
       interest: interest, hitTags: hit, fit: fit,
       majorOk: mj.ok, majorWhy: mj.why,

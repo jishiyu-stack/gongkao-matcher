@@ -62,7 +62,7 @@
     history: [],
     filters: {
       q: '', provs: [], city: '', org: '', major: '', comp: 0, freshOnly: false, quota3: false,
-      scored: false, clearOnly: false, sort: 'fit'
+      scored: false, scope: 'ok', sort: 'fit'
     }
   };
 
@@ -183,7 +183,7 @@
     if (exam === state.exam) return;
     state.filters = {
       q: '', provs: [], city: '', org: '', major: '', comp: 0, freshOnly: false,
-      quota3: false, scored: false, clearOnly: false, sort: 'fit'
+      quota3: false, scored: false, scope: 'ok', sort: 'fit'
     };
     state.page = 1;
     $('#q').value = '';
@@ -192,7 +192,6 @@
     $('#compSel').value = '';
     $('#freshOnly').checked = false;
     $('#quota3').checked = false;
-    $('#clearOnly').checked = false;
     $('#scoredOnly').checked = false;
     $('#sortSel').value = 'fit';
     $('#results').innerHTML = '';
@@ -260,7 +259,7 @@
     var ctx = { year: state.year, strictYear: state.strictYear };
     var out = [];
     var counts = { ok: 0, pending: 0, fail: 0 };
-    var quota = 0;
+    var quota = 0, quotaOk = 0, quotaPending = 0;
     for (var i = 0; i < D.rows.length; i++) {
       var r = GK.evaluate(D.rows[i], D.dict, state.profile, state.exam, ctx);
       if (r.status === 'fail') {
@@ -270,11 +269,14 @@
       r.ri = i;
       counts[r.status]++;
       quota += r.v.q;
+      if (r.status === 'ok') quotaOk += r.v.q; else quotaPending += r.v.q;
       out.push(r);
     }
     state.results = out;
     state.counts = counts;
     state.eligibleQuota = quota;
+    state.quotaOk = quotaOk;
+    state.quotaPending = quotaPending;
     state.failCache = null;
     state.page = 1;
     renderCityOptions();
@@ -290,9 +292,8 @@
       $('#statFail').classList.remove('on');
     }
     var tokens = f.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    var out = state.results.filter(function (r) {
+    var base = state.results.filter(function (r) {
       var v = r.v;
-      if (f.clearOnly && r.status !== 'ok') return false;
       if (f.provs.length && f.provs.indexOf(v.pc) < 0) return false;
       if (f.city && (v.pc + '|' + v.city) !== f.city) return false;
       if (f.org && v.o.indexOf(f.org) < 0) return false;
@@ -308,6 +309,14 @@
           if (hay.indexOf(tokens[t]) < 0) return false;
         }
       }
+      return true;
+    });
+    var sc = { ok: 0, pending: 0, all: base.length };
+    base.forEach(function (r) { if (r.status === 'ok') sc.ok++; else sc.pending++; });
+    state.scopeCounts = sc;
+    var out = base.filter(function (r) {
+      if (f.scope === 'ok') return r.status === 'ok';
+      if (f.scope === 'pending') return r.status === 'pending';
       return true;
     });
 
@@ -328,6 +337,7 @@
     state.filtered = out;
     renderResults();
     renderActiveFilters();
+    renderSummary();
     scheduleSave();
     syncMap();
   }
@@ -336,7 +346,7 @@
     var sel = $('#citySel');
     if (!sel) return;
     var canGeo = state.exam === 'gk' || state.exam === 'sk' || state.exam === 'xd';
-    sel.hidden = !canGeo;
+    sel.hidden = !canGeo || (window.innerWidth < 760 && !state.filters.provs.length && !state.filters.city);
     if (!canGeo) {
       sel.innerHTML = '<option value="">城市：全部</option>';
       state.filters.city = '';
@@ -434,12 +444,31 @@
 
   /* ---------- 渲染：统计 ---------- */
 
+  function setScope(scope) {
+    state.filters.scope = scope;
+    state.page = 1;
+    applyFilters();
+    renderSummary();
+  }
+
   function renderSummary() {
     var c = state.counts || { ok: 0, pending: 0, fail: 0 };
     $('#stOk').textContent = fmt(c.ok);
     $('#stPending').textContent = fmt(c.pending);
     $('#stFail').textContent = fmt(c.fail);
     $('#stQuota').textContent = fmt(state.eligibleQuota || 0);
+    $('#stQuotaSub').textContent = '明确 ' + fmt(state.quotaOk || 0) + ' · 待核对 ' + fmt(state.quotaPending || 0);
+    var scope = state.filters.scope || 'ok';
+    var tc = state.scopeCounts || { ok: c.ok, pending: c.pending, all: c.ok + c.pending };
+    $('#tabAll').textContent = fmt(tc.all);
+    $('#tabOk').textContent = fmt(tc.ok);
+    $('#tabPending').textContent = fmt(tc.pending);
+    $$('#listTabs button').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.scope === scope);
+      b.setAttribute('aria-selected', b.dataset.scope === scope ? 'true' : 'false');
+    });
+    $('#statOk').classList.toggle('on', scope === 'ok');
+    $('#statPending').classList.toggle('on', scope === 'pending');
     $('#statFail').classList.toggle('on', !$('#failPanel').hidden);
   }
 
@@ -534,6 +563,12 @@
       if (state.strictYear) {
         if (ep) ep.textContent = '严格校验下没有可报岗位';
         if (es) es.textContent = '点上方「暂不符合」查看原因，或切回「模拟报考」了解岗位方向';
+      } else if (state.filters.scope === 'ok' && (state.counts.pending || 0) > 0) {
+        if (ep) ep.textContent = '暂无明确可报岗位';
+        if (es) es.textContent = '切到「待核对」查看 ' + fmt(state.counts.pending) + ' 个有条件的岗位';
+      } else if (state.filters.scope === 'pending') {
+        if (ep) ep.textContent = '暂无待核对岗位';
+        if (es) es.textContent = '切到「全部」或「明确可报」看看';
       } else {
         if (ep) ep.textContent = '没有符合条件的岗位';
         if (es) es.textContent = '试试放宽地区、专业或竞争筛选';
@@ -569,6 +604,7 @@
         (r.ratio ? '<span class="tag ratio">报录 ' + (r.ratio >= 10 ? Math.round(r.ratio) : r.ratio.toFixed(1)) + ':1</span>' : '') +
         (r.hasFresh ? '<span class="tag amber">限应届</span>' : '') +
         (r.status === 'pending' ? '<span class="tag amber">' + r.warns.length + ' 项待核对</span>' : '') +
+        (r.notices.length ? '<span class="tag notice">' + r.notices.length + ' 条提醒</span>' : '') +
         (r.majorOk === 'maybe' ? '<span class="tag amber">专业待核对</span>' : '') +
         r.hitTags.map(function (t) { return '<span class="interest-tag">' + esc(t) + '</span>'; }).join('');
       return '<article class="card" data-idx="' + (start + idx) + '" tabindex="0" role="button">' +
@@ -590,7 +626,9 @@
 
     var quota = list.reduce(function (s, r) { return s + r.v.q; }, 0);
     var c = state.counts || { ok: 0, pending: 0 };
-    meta.innerHTML = '当前筛选 <b>' + fmt(total) + '</b> 个 · 初步匹配 <b>' + fmt(state.results.length) +
+    var scope = state.filters.scope || 'ok';
+    var scopeLabel = scope === 'ok' ? '明确可报' : (scope === 'pending' ? '待核对' : '全部');
+    meta.innerHTML = '【' + scopeLabel + '】当前筛选 <b>' + fmt(total) + '</b> 个 · 初步匹配 <b>' + fmt(state.results.length) +
       '</b> 个（明确 ' + fmt(c.ok) + ' / 待核对 ' + fmt(c.pending) + '）· 招录 <b>' + fmt(quota) +
       '</b> 人 · 第 <b>' + state.page + '</b> / ' + totalPages + ' 页 · 本页 ' + fmt(start + 1) + '–' + fmt(start + slice.length);
 
@@ -672,7 +710,6 @@
     if (f.comp) chips.push({ k: 'comp', t: '竞争 ≤ ' + f.comp });
     if (f.freshOnly) chips.push({ k: 'fresh', t: '只看限应届' });
     if (f.quota3) chips.push({ k: 'quota', t: '招录 ≥ 3' });
-    if (f.clearOnly) chips.push({ k: 'clear', t: '只看明确可报' });
     if (f.scored) chips.push({ k: 'scored', t: '只看有进面分' });
     if (f.q.trim()) chips.push({ k: 'q', t: '搜索：' + f.q.trim() });
     box.innerHTML = chips.map(function (c) {
@@ -755,11 +792,14 @@
     if (r.score != null) {
       lines.push(['ok', '进面分数线：' + r.score + ' 分（该岗位首批面试人员最低分）']);
     } else if (state.exam === 'gk') {
-      lines.push(['warn', state.year === 2027 ? '2027 年度进面分数线尚未公布' : '该岗位未公布进面分（可能无人进面或职位取消）']);
+      lines.push(['notice', state.year === 2027 ? '2027 年度进面分数线尚未公布' : '该岗位未公布进面分（可能无人进面或职位取消）']);
     } else if (state.exam === 'sk') {
-      lines.push(['warn', '该省未公布逐岗位进面分，可参考同类岗位或省级合格线']);
+      lines.push(['notice', '该省未公布逐岗位进面分，可参考同类岗位或省级合格线']);
     } else {
-      lines.push(['warn', '该考试未公布逐岗位进面分，可参考同区/同类岗位']);
+      lines.push(['notice', '该考试未公布逐岗位进面分，可参考同区/同类岗位']);
+    }
+    if (r.notices.length) {
+      r.notices.forEach(function (w) { lines.push(['notice', w]); });
     }
     if (r.warns.length) {
       r.warns.forEach(function (w) { lines.push(['warn', w]); });
@@ -768,7 +808,8 @@
       lines.push(['warn', '选调生限指定高校范围，请核对毕业院校是否符合公告名单']);
     }
     $('#dMatch').innerHTML = '<h3>匹配结论</h3>' + lines.map(function (l) {
-      return '<div class="match-line"><span class="mk mk-' + l[0] + '">' + (l[0] === 'ok' ? '✓' : '△') +
+      var sym = l[0] === 'ok' ? '✓' : (l[0] === 'notice' ? 'ⓘ' : '△');
+      return '<div class="match-line"><span class="mk mk-' + l[0] + '">' + sym +
         '</span><span>' + esc(l[1]) + '</span></div>';
     }).join('');
 
@@ -1133,7 +1174,7 @@
     if (!p.hukou) gaps.push('户籍');
     var gap = $('#bannerGap');
     gap.hidden = !gaps.length;
-    gap.textContent = gaps.length ? '未填' + gaps.join('/') + '，相关限制岗位暂按可报计入' : '';
+    gap.textContent = gaps.length ? '未填' + gaps.join('/') + '，相关限制岗位暂按待核对计入' : '';
   }
 
   function updateGradHint() {
@@ -1414,7 +1455,7 @@
   function blankFilters() {
     return {
       q: '', provs: [], city: '', org: '', major: '', comp: 0, freshOnly: false,
-      quota3: false, scored: false, clearOnly: false, sort: 'fit'
+      quota3: false, scored: false, scope: 'ok', sort: 'fit'
     };
   }
 
@@ -1442,7 +1483,7 @@
         freshOnly: p.get('fresh') === '1',
         quota3: p.get('quota') === '1',
         scored: p.get('scored') === '1',
-        clearOnly: p.get('clear') === '1',
+        scope: p.get('scope') || 'ok',
         sort: p.get('sort') || 'fit'
       }
     };
@@ -1466,7 +1507,6 @@
     $('#freshOnly').checked = !!f.freshOnly;
     $('#quota3').checked = !!f.quota3;
     $('#scoredOnly').checked = !!f.scored;
-    $('#clearOnly').checked = !!f.clearOnly;
     $('#sortSel').value = f.sort || 'fit';
     renderProvBtn();
     return true;
@@ -1500,7 +1540,7 @@
     if (f.freshOnly) p.set('fresh', '1');
     if (f.quota3) p.set('quota', '1');
     if (f.scored) p.set('scored', '1');
-    if (f.clearOnly) p.set('clear', '1');
+    p.set('scope', f.scope || 'ok');
     if (f.sort && f.sort !== 'fit') p.set('sort', f.sort);
     return location.origin + location.pathname + '?' + p.toString();
   }
@@ -1657,7 +1697,7 @@
     $('#mapToggle').addEventListener('click', function () {
       setMapOpen($('#mapCard').classList.contains('collapsed'));
     });
-    setMapOpen(localStorage.getItem('gk_map_open') === '1');
+    setMapOpen(window.innerWidth >= 760 && localStorage.getItem('gk_map_open') === '1');
 
     var qTimer = null;
     $('#q').addEventListener('input', function () {
@@ -1700,13 +1740,22 @@
     $('#compSel').addEventListener('change', function () { state.filters.comp = parseInt($('#compSel').value, 10) || 0; state.page = 1; applyFilters(); });
     $('#freshOnly').addEventListener('change', function () { state.filters.freshOnly = $('#freshOnly').checked; state.page = 1; applyFilters(); });
     $('#quota3').addEventListener('change', function () { state.filters.quota3 = $('#quota3').checked; state.page = 1; applyFilters(); });
-    $('#clearOnly').addEventListener('change', function () { state.filters.clearOnly = $('#clearOnly').checked; state.page = 1; applyFilters(); });
     $('#scoredOnly').addEventListener('change', function () { state.filters.scored = $('#scoredOnly').checked; state.page = 1; applyFilters(); });
 
+    $$('#listTabs button').forEach(function (b) {
+      b.addEventListener('click', function () { setScope(b.dataset.scope); });
+    });
+    $('#statOk').addEventListener('click', function () {
+      setScope(state.filters.scope === 'ok' ? 'all' : 'ok');
+    });
+    $('#statPending').addEventListener('click', function () {
+      setScope(state.filters.scope === 'pending' ? 'all' : 'pending');
+    });
+
     $('#resetFilters').addEventListener('click', function () {
-      state.filters = { q: '', provs: [], city: '', org: '', major: '', comp: 0, freshOnly: false, quota3: false, scored: false, clearOnly: false, sort: 'fit' };
+      state.filters = { q: '', provs: [], city: '', org: '', major: '', comp: 0, freshOnly: false, quota3: false, scored: false, scope: 'ok', sort: 'fit' };
       $('#q').value = ''; $('#orgSel').value = ''; $('#majorSel').value = ''; $('#compSel').value = '';
-      $('#freshOnly').checked = false; $('#quota3').checked = false; $('#scoredOnly').checked = false; $('#clearOnly').checked = false;
+      $('#freshOnly').checked = false; $('#quota3').checked = false; $('#scoredOnly').checked = false;
       $('#sortSel').value = 'fit';
       state.page = 1;
       renderProvBtn();
@@ -1725,7 +1774,6 @@
       if (k === 'comp') { state.filters.comp = 0; $('#compSel').value = ''; }
       if (k === 'fresh') { state.filters.freshOnly = false; $('#freshOnly').checked = false; }
       if (k === 'quota') { state.filters.quota3 = false; $('#quota3').checked = false; }
-      if (k === 'clear') { state.filters.clearOnly = false; $('#clearOnly').checked = false; }
       if (k === 'scored') { state.filters.scored = false; $('#scoredOnly').checked = false; }
       if (k === 'q') { state.filters.q = ''; $('#q').value = ''; }
       state.page = 1;

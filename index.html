@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css?v=34">
+<link rel="stylesheet" href="css/app.css?v=39">
 </head>
 <body>
 
@@ -74,10 +74,10 @@
     </div>
 
     <div class="stats" id="summary">
-      <div class="stat"><span class="stat-num" id="stOk">—</span><span class="stat-lab">明确可报</span></div>
-      <div class="stat"><span class="stat-num" id="stPending">—</span><span class="stat-lab">待核对</span></div>
+      <div class="stat stat-btn" id="statOk"><span class="stat-num" id="stOk">—</span><span class="stat-lab">明确可报</span></div>
+      <div class="stat stat-btn" id="statPending"><span class="stat-num" id="stPending">—</span><span class="stat-lab">待核对</span></div>
       <div class="stat stat-btn" id="statFail"><span class="stat-num" id="stFail">—</span><span class="stat-lab">暂不符合</span></div>
-      <div class="stat"><span class="stat-num" id="stQuota">—</span><span class="stat-lab">可报招录人数</span></div>
+      <div class="stat"><span class="stat-num" id="stQuota">—</span><span class="stat-lab">初步匹配招录</span><span class="stat-sub" id="stQuotaSub"></span></div>
     </div>
 
     <div class="filterbar">
@@ -126,11 +126,16 @@
         </label>
         <label class="chk"><input type="checkbox" id="freshOnly"><span>只看限应届</span></label>
         <label class="chk"><input type="checkbox" id="quota3"><span>招录 ≥ 3 人</span></label>
-        <label class="chk"><input type="checkbox" id="clearOnly"><span>只看明确可报</span></label>
         <label class="chk"><input type="checkbox" id="scoredOnly"><span>只看有进面分</span></label>
         <button type="button" class="link-btn" id="resetFilters">重置筛选</button>
       </div>
       <div class="active-filters" id="activeFilters"></div>
+    </div>
+
+    <div class="list-tabs" id="listTabs" role="tablist" aria-label="岗位匹配范围">
+      <button type="button" data-scope="all" role="tab">全部 <b id="tabAll">—</b></button>
+      <button type="button" data-scope="ok" role="tab">明确可报 <b id="tabOk">—</b></button>
+      <button type="button" data-scope="pending" role="tab">待核对 <b id="tabPending">—</b></button>
     </div>
 
     <div class="map-card collapsed" id="mapCard">
@@ -494,8 +499,8 @@
   </div>
 </div>
 
-<script src="js/matcher.js?v=34" defer></script>
-<script src="js/map.js?v=34" defer></script>
-<script src="js/app.js?v=34" defer></script>
+<script src="js/matcher.js?v=39" defer></script>
+<script src="js/map.js?v=39" defer></script>
+<script src="js/app.js?v=39" defer></script>
 </body>
 </html>
