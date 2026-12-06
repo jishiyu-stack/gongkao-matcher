@@ -89,6 +89,7 @@
   function tier(comp) { return comp <= 35 ? 'low' : comp <= 60 ? 'mid' : 'high'; }
 
   var mapReady = false;
+  var actSeq = 0;
 
   function examMeta(e) {
     return state.index && state.index.exams ? state.index.exams[e] : null;
@@ -117,6 +118,7 @@
   function activateExam(exam, year) {
     var meta = examMeta(exam);
     if (!meta) return Promise.reject(new Error('未知考试类型'));
+    var seq = ++actSeq;
     state.exam = exam;
     var ys = meta.years.slice().sort(function (a, b) { return b - a; });
     var y = year && ys.indexOf(year) >= 0 ? year : ys[0];
@@ -160,6 +162,7 @@
     }
 
     return ensureData(exam, y).then(function () {
+      if (seq !== actSeq) return;
       recompute();
     });
   }
