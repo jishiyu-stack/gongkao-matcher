@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css?v=28">
+<link rel="stylesheet" href="css/app.css?v=31">
 </head>
 <body>
 
@@ -62,11 +62,22 @@
       <button type="button" class="link-btn" id="bannerEdit">修改</button>
     </div>
 
+    <div class="year-banner" id="yearBanner" hidden>
+      <div class="yb-text">
+        <strong id="ybTitle"></strong>
+        <p id="ybText"></p>
+      </div>
+      <div class="yb-modes">
+        <button type="button" data-mode="sim">模拟报考</button>
+        <button type="button" data-mode="strict">严格校验</button>
+      </div>
+    </div>
+
     <div class="stats" id="summary">
-      <div class="stat"><span class="stat-num" id="stPos">—</span><span class="stat-lab">可报岗位</span></div>
-      <div class="stat"><span class="stat-num" id="stQuota">—</span><span class="stat-lab">招录人数</span></div>
-      <div class="stat"><span class="stat-num" id="stFresh">—</span><span class="stat-lab">限应届岗位</span></div>
-      <div class="stat"><span class="stat-num" id="stMaybe">—</span><span class="stat-lab" id="stLab4">专业待核对</span></div>
+      <div class="stat"><span class="stat-num" id="stOk">—</span><span class="stat-lab">明确可报</span></div>
+      <div class="stat"><span class="stat-num" id="stPending">—</span><span class="stat-lab">待核对</span></div>
+      <div class="stat stat-btn" id="statFail"><span class="stat-num" id="stFail">—</span><span class="stat-lab">暂不符合</span></div>
+      <div class="stat"><span class="stat-num" id="stQuota">—</span><span class="stat-lab">可报招录人数</span></div>
     </div>
 
     <div class="filterbar">
@@ -115,29 +126,45 @@
         </label>
         <label class="chk"><input type="checkbox" id="freshOnly"><span>只看限应届</span></label>
         <label class="chk"><input type="checkbox" id="quota3"><span>招录 ≥ 3 人</span></label>
+        <label class="chk"><input type="checkbox" id="clearOnly"><span>只看明确可报</span></label>
         <label class="chk"><input type="checkbox" id="scoredOnly"><span>只看有进面分</span></label>
         <button type="button" class="link-btn" id="resetFilters">重置筛选</button>
       </div>
       <div class="active-filters" id="activeFilters"></div>
     </div>
 
-    <div class="map-card">
+    <div class="map-card collapsed" id="mapCard">
       <div class="map-head">
         <div class="map-title">
           <strong>地图选城市</strong>
           <span class="hint" id="mapHint">点击省份放大，再点城市</span>
         </div>
-        <button type="button" class="link-btn" id="mapReset" hidden>回到全国</button>
+        <div class="map-actions">
+          <button type="button" class="link-btn" id="mapReset" hidden>回到全国</button>
+          <button type="button" class="link-btn" id="mapToggle">展开地图</button>
+        </div>
       </div>
-      <div class="map-stage">
-        <svg id="chinaMap" viewBox="0 0 1000 780" role="img" aria-label="中国地图选城市"></svg>
+      <div class="map-body" id="mapBody">
+        <div class="map-stage">
+          <svg id="chinaMap" viewBox="0 0 1000 780" role="img" aria-label="中国地图选城市"></svg>
+        </div>
+        <div class="map-cities" id="mapCities" hidden></div>
       </div>
-      <div class="map-cities" id="mapCities" hidden></div>
     </div>
 
     <div class="result-meta" id="resultMeta"></div>
     <div class="results" id="results"></div>
     <nav class="pager" id="pager" aria-label="分页"></nav>
+
+    <div class="fail-panel" id="failPanel" hidden>
+      <div class="fail-head">
+        <strong>暂不符合</strong>
+        <span class="hint" id="failSummary"></span>
+        <button type="button" class="link-btn" id="failClose">收起</button>
+      </div>
+      <div id="failList"></div>
+    </div>
+
     <div class="empty" id="empty" hidden>
       <div class="empty-mark">∅</div>
       <p>没有符合条件的岗位</p>
@@ -298,8 +325,10 @@
           </label>
         </div>
         <label class="fld"><span>所学专业</span>
-          <input id="fMajor" type="text" placeholder="如：数字媒体技术" autocomplete="off">
+          <input id="fMajor" type="text" placeholder="如：数字媒体技术" autocomplete="off" list="majorList">
         </label>
+        <datalist id="majorList"></datalist>
+        <p class="sec-hint" id="majorInfo"></p>
         <div class="quick-majors">
           <button type="button" data-major="数字媒体技术">数字媒体技术 080906</button>
           <button type="button" data-major="计算机科学与技术">计算机科学与技术</button>
@@ -399,12 +428,16 @@
     <div class="match-box" id="dMatch"></div>
     <div class="kv" id="dKv"></div>
     <div class="detail-sec" id="dNoteWrap" hidden>
-      <h3>备注 / 其他条件</h3>
+      <h3>备注 / 其他条件（完整）</h3>
       <p class="note-text" id="dNote"></p>
     </div>
     <div class="detail-sec" id="dIntroWrap" hidden>
       <h3>职位简介</h3>
       <p class="note-text" id="dIntro"></p>
+    </div>
+    <div class="detail-sec">
+      <h3>数据来源</h3>
+      <p class="note-text" id="dSource"></p>
     </div>
     <div class="detail-sec">
       <h3>同岗位近五年招录</h3>
@@ -434,8 +467,8 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="js/matcher.js?v=28" defer></script>
-<script src="js/map.js?v=28" defer></script>
-<script src="js/app.js?v=28" defer></script>
+<script src="js/matcher.js?v=31" defer></script>
+<script src="js/map.js?v=31" defer></script>
+<script src="js/app.js?v=31" defer></script>
 </body>
 </html>

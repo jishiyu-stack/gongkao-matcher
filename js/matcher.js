@@ -64,12 +64,44 @@
   };
 
   /* 预计算专业归属，避免逐条匹配时重复判断 */
-  function prepare(p) {
+  function prepare(p, catalog) {
     var m = String(p.major || '').replace(/\s/g, '');
     p._major = m;
     p._code = MAJOR_CODES[m] || '';
     p._comp = COMPUTER_MAJORS.indexOf(m) >= 0;
     p._eng = p._comp;
+    p._catName = '';
+    p._catCode = '';
+    p._groupName = '';
+    p._comps = [];
+    if (catalog) {
+      var found = null;
+      var i;
+      for (i = 0; i < catalog.majors.length; i++) {
+        if (catalog.majors[i].n === m || catalog.majors[i].c === m) { found = catalog.majors[i]; break; }
+      }
+      if (found) {
+        p._code = found.c || p._code;
+        p._catName = found.cat || '';
+        p._catCode = found.cc || '';
+        p._groupName = catalog.groups[found.g] || '';
+      } else if (p.degreeLevel >= 3) {
+        for (i = 0; i < (catalog.graduate || []).length; i++) {
+          var g = catalog.graduate[i];
+          if (g.n === m || g.c === m) {
+            p._catName = g.n;
+            p._catCode = g.c;
+            p._groupName = catalog.groups[g.g] || '';
+            break;
+          }
+        }
+      }
+      if (p._catCode && catalog.composites) {
+        p._comps = catalog.composites.filter(function (c) {
+          return (c.cats || []).indexOf(p._catCode) >= 0 || (c.majors || []).indexOf(p._code) >= 0;
+        });
+      }
+    }
     return p;
   }
 
@@ -91,6 +123,32 @@
 
     if (my && cand.indexOf(my) >= 0) return { ok: 'yes', why: '专业明确包含' + my };
     if (myCode && cand.indexOf(myCode) >= 0) return { ok: 'yes', why: '专业代码 ' + myCode + ' 即' + my };
+
+    var catName = profile._catName || '';
+    var catCode = profile._catCode || '';
+    var groupName = profile._groupName || '';
+    if (catName && cand.indexOf(catName) >= 0) {
+      return { ok: 'yes', why: '专业包含' + catName + '（' + my + '属' + catName + '）' };
+    }
+    if (catCode) {
+      var cre = new RegExp('(^|[^0-9])' + catCode + '(?![0-9])');
+      if (cre.test(cand)) {
+        if (catCode === '0809' && /电子科学与技术/.test(cand) && !/计算机类/.test(cand)) {
+          return { ok: 'no', why: '0809 指电子科学与技术，非计算机类' };
+        }
+        return { ok: 'yes', why: '专业代码含 ' + catCode + '（' + catName + '）' };
+      }
+    }
+    if (groupName && new RegExp(groupName + '(门类|类|（|\\()').test(cand)) {
+      return { ok: 'yes', why: '专业要求含' + groupName + '门类（你的专业属' + groupName + '）' };
+    }
+    if (profile._comps && profile._comps.length) {
+      for (var ci = 0; ci < profile._comps.length; ci++) {
+        if (cand.indexOf(profile._comps[ci].n) >= 0) {
+          return { ok: 'yes', why: '专业要求含「' + profile._comps[ci].n + '」，你的专业在该复合类目中' };
+        }
+      }
+    }
     if (myComp && /计算机类/.test(cand)) return { ok: 'yes', why: '专业包含计算机类（' + my + '属计算机类）' };
     if (/0809(?!\d)/.test(cand)) {
       if (/电子科学与技术/.test(cand) && !/计算机类/.test(cand)) {
@@ -215,8 +273,11 @@
     return '很高';
   }
 
-  /* 评估一个岗位。返回 null 表示硬性不符 */
-  function evaluate(row, D, p, examType) {
+  var DEG_LABEL = { 1: '大专', 2: '本科', 3: '硕士研究生', 4: '博士研究生' };
+
+  /* 评估一个岗位。返回 status: ok / pending / fail */
+  function evaluate(row, D, p, examType, ctx) {
+    ctx = ctx || {};
     var v = {
       code: row[0],
       d: D.d[row[1]], b: D.b[row[2]], p: D.p[row[3]], l: D.l[row[4]], e: D.e[row[5]],
@@ -229,51 +290,62 @@
       city: D.city ? (D.city[row[22]] || '') : ''
     };
     var flags = v.flags.split(',').filter(Boolean);
-    var reasons = [];
+    var fails = [];
     var warns = [];
 
     // 学历
     var range = degreeRange(v.g);
-    if (p.degreeLevel < range[0] || p.degreeLevel > range[1]) return null;
+    if (p.degreeLevel < range[0] || p.degreeLevel > range[1]) {
+      fails.push('学历：要求「' + v.g + '」，你是' + (DEG_LABEL[p.degreeLevel] || ''));
+    }
 
     // 学位
     var d2 = matchDegree2(v.g2, p);
-    if (!d2.ok) return null;
+    if (!d2.ok) fails.push('学位：' + d2.why);
     if (d2.warn) warns.push(d2.warn);
 
     // 专业
     var mj = matchMajor(v.m, p);
-    if (mj.ok === 'no') return null;
+    if (mj.ok === 'no') fails.push('专业：' + mj.why);
     if (mj.ok === 'maybe') warns.push(mj.why);
 
     // 政治面貌
     var pol = matchPolitical(v.pol, p);
-    if (!pol.ok) return null;
+    if (!pol.ok) fails.push('政治面貌：' + pol.why);
     if (pol.warn) warns.push(pol.warn);
 
     // 基层年限
     var gr = matchGrass(v.gr, p);
-    if (!gr.ok) return null;
+    if (!gr.ok) fails.push('基层年限：' + gr.why);
     if (gr.warn) warns.push(gr.warn);
 
     // 服务基层项目
     var pj = matchProject(v.pr, p);
-    if (!pj.ok) return null;
+    if (!pj.ok) fails.push('服务基层项目：限服务基层项目人员');
 
-    // 应届限制
+    // 年份 / 应届
+    var examYear = ctx.year || null;
+    if (ctx.strictYear && p.fresh && p.gradYear && examYear && examYear < p.gradYear) {
+      fails.push('年份：你 ' + p.gradYear + ' 年毕业，' + examYear + ' 年度考试时尚未毕业');
+    }
     if (flags.indexOf('f') >= 0) {
-      if (!p.fresh) return null;
-      warns.push('限应届毕业生：需在毕业当年报考');
+      if (!p.fresh) {
+        fails.push('应届：该岗位限应届毕业生');
+      } else if (ctx.strictYear && examYear && p.gradYear && examYear !== p.gradYear) {
+        fails.push('应届：限当年度应届毕业生（你 ' + p.gradYear + ' 年毕业）');
+      } else {
+        warns.push('限应届毕业生，需在毕业当年报考');
+      }
     }
 
     // 性别
     if (flags.indexOf('gm') >= 0) {
-      if (p.gender === '女') return null;
-      if (!p.gender) warns.push('岗位限男性，请核对');
+      if (p.gender === '女') fails.push('性别：岗位限男性');
+      else if (!p.gender) warns.push('岗位限男性，请核对');
     }
     if (flags.indexOf('gf') >= 0) {
-      if (p.gender === '男') return null;
-      if (!p.gender) warns.push('岗位限女性，请核对');
+      if (p.gender === '男') fails.push('性别：岗位限女性');
+      else if (!p.gender) warns.push('岗位限女性，请核对');
     }
     if (flags.indexOf('gs') >= 0) warns.push('岗位注明适合特定性别，需核对');
     if (flags.indexOf('h') >= 0) warns.push('岗位有户籍/生源要求，需核对备注');
@@ -281,6 +353,7 @@
     if (flags.indexOf('e') >= 0) warns.push('岗位要求相关工作经历，需核对');
 
     var comp = compScore(v, flags, examType);
+    var basis = v.ratio ? 'ratio' : (v.s != null && examType === 'gk' ? 'score' : 'estimate');
     var hit = [];
     if (p.interests && p.interests.length) {
       var tags = v.tags ? v.tags.split(',') : [];
@@ -290,10 +363,11 @@
       ? Math.round(hit.length / p.interests.length * 100) : 0;
 
     var fit = (mj.ok === 'yes' ? 3 : 2) + (hit.length ? 1 : 0) + (v.q >= 3 ? 1 : 0);
+    var status = fails.length ? 'fail' : (warns.length ? 'pending' : 'ok');
 
     return {
-      v: v, reasons: reasons, warns: warns,
-      comp: comp, compLabel: compLabel(comp),
+      v: v, fails: fails, warns: warns, status: status,
+      comp: comp, compLabel: compLabel(comp), compBasis: basis,
       interest: interest, hitTags: hit, fit: fit,
       majorOk: mj.ok, majorWhy: mj.why,
       hasFresh: flags.indexOf('f') >= 0,
