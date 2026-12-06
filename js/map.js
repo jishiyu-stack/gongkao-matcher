@@ -36,6 +36,9 @@
     opts: {},
     paths: [],
     bboxes: {},
+    centroids: {},
+    spec: {},
+    tip: null,
     baseVB: '0 0 ' + W + ' ' + H
   };
 
@@ -92,12 +95,96 @@
 
   function provinceShort(pc) { return PC_NAME[pc] || ''; }
 
+  /* 悬停提示：省名 + 可报岗位数 + 当地特色 */
+  function tipEl() {
+    if (state.tip) return state.tip;
+    var stage = state.svg && state.svg.parentNode;
+    if (!stage) return null;
+    state.tip = document.createElement('div');
+    state.tip.className = 'map-tip';
+    state.tip.hidden = true;
+    stage.appendChild(state.tip);
+    return state.tip;
+  }
+
+  function showTip(pc, count, ev) {
+    // 选中省份后下方已有特色面板，地图上不再叠加提示
+    if (state.selPc) return;
+    var tip = tipEl();
+    if (!tip) return;
+    var tags = state.spec[pc] || [];
+    tip.innerHTML = '<strong>' + provinceShort(pc) + '</strong>' +
+      '<span class="map-tip-n">' +
+      (count ? count.toLocaleString('zh-CN') + ' 个可报岗位' : '当前条件下暂无岗位') + '</span>' +
+      (tags.length
+        ? '<div class="map-tip-tags">' + tags.map(function (t) { return '<i>' + t + '</i>'; }).join('') + '</div>'
+        : '');
+    tip.hidden = false;
+    moveTip(ev);
+  }
+
+  function moveTip(ev) {
+    var tip = state.tip;
+    if (!tip || tip.hidden) return;
+    var rect = state.svg.parentNode.getBoundingClientRect();
+    var tw = tip.offsetWidth, th = tip.offsetHeight;
+    var x = ev.clientX - rect.left + 14;
+    var y = ev.clientY - rect.top + 14;
+    if (x + tw > rect.width - 6) x = ev.clientX - rect.left - tw - 14;
+    if (y + th > rect.height - 6) y = ev.clientY - rect.top - th - 14;
+    tip.style.left = Math.max(6, x) + 'px';
+    tip.style.top = Math.max(6, y) + 'px';
+  }
+
+  function hideTip() {
+    if (state.tip) state.tip.hidden = true;
+  }
+
+  /* 全国视图下在省中心标省名；面积太小的省份和会与已放置标签重叠的省份跳过 */
+  function drawProvinceLabels(svg) {
+    if (window.innerWidth < 760) return;
+    var rect = svg.getBoundingClientRect();
+    // viewBox 按 meet 缩放，实际屏幕比例取宽高两者的较小值
+    var scale = Math.min((rect.width || 600) / W, (rect.height || 340) / H);
+    var fs = 12.5 / scale;
+    var items = [];
+    state.geo.features.forEach(function (f) {
+      var pc = String(f.properties.adcode).slice(0, 2);
+      var c = state.centroids[pc];
+      var name = provinceShort(pc);
+      if (!c || !name) return;
+      var b = state.bboxes[pc];
+      var area = b ? (b.x2 - b.x1) * (b.y2 - b.y1) : 0;
+      if (b && (b.x2 - b.x1) * scale < 34) return;
+      items.push({ pc: pc, c: c, name: name, area: area });
+    });
+    items.sort(function (a, b) { return b.area - a.area; });
+    var placed = [];
+    items.forEach(function (it) {
+      var w = it.name.length * fs + 6, h = fs + 4;
+      var box = { x1: it.c[0] - w / 2, y1: it.c[1] - h / 2, x2: it.c[0] + w / 2, y2: it.c[1] + h / 2 };
+      for (var j = 0; j < placed.length; j++) {
+        var p = placed[j];
+        if (box.x1 < p.x2 && box.x2 > p.x1 && box.y1 < p.y2 && box.y2 > p.y1) return;
+      }
+      placed.push(box);
+      var t = el('text', {
+        x: it.c[0].toFixed(1), y: (it.c[1] + fs * 0.36).toFixed(1),
+        class: 'map-plabel', 'text-anchor': 'middle', 'font-size': fs.toFixed(1)
+      });
+      t.textContent = it.name;
+      svg.appendChild(t);
+    });
+  }
+
   function render() {
     var svg = state.svg;
     if (!svg || !state.geo) return;
+    hideTip();
     svg.innerHTML = '';
     var max = 1;
     for (var k in state.provCounts) max = Math.max(max, state.provCounts[k]);
+    var land = el('g', { class: 'map-land' });
 
     state.geo.features.forEach(function (f, i) {
       var pc = String(f.properties.adcode).slice(0, 2);
@@ -107,11 +194,15 @@
       path.style.stroke = state.selPc === pc ? '#15334d' : '#ffffff';
       if (pc === '71' || pc === '81' || pc === '82') path.style.opacity = '0.55';
       path.addEventListener('click', function () { selectProvince(pc); });
-      var title = el('title', {});
-      title.textContent = (f.properties.name || '') + (count ? ' · ' + count + ' 个可报岗位' : '');
-      path.appendChild(title);
-      svg.appendChild(path);
+      path.addEventListener('mouseenter', function (ev) { showTip(pc, count, ev); });
+      path.addEventListener('mousemove', moveTip);
+      path.addEventListener('mouseleave', hideTip);
+      var label = (f.properties.name || provinceShort(pc)) + (count ? ' · ' + count + ' 个可报岗位' : '');
+      path.setAttribute('aria-label', label);
+      land.appendChild(path);
     });
+    svg.appendChild(land);
+    if (!state.selPc) drawProvinceLabels(svg);
 
     if (state.selPc) {
       // 城市点
@@ -195,10 +286,13 @@
     state.cities = cities || [];
     state.paths = [];
     state.bboxes = {};
+    state.centroids = {};
     geo.features.forEach(function (f, i) {
       state.paths[i] = geomPath(f.geometry);
       var pc = String(f.properties.adcode).slice(0, 2);
       state.bboxes[pc] = geomBBox(f.geometry);
+      var cen = f.properties.centroid || f.properties.center;
+      if (cen) state.centroids[pc] = proj(cen[0], cen[1]);
     });
     render();
   }
@@ -221,6 +315,8 @@
   root.GKMap = {
     init: init,
     setData: setData,
+    setSpecialties: function (map) { state.spec = map || {}; render(); },
+    specOf: function (pc) { return state.spec[pc] || []; },
     updateCounts: updateCounts,
     setSelection: setSelection,
     reset: function () { state.selPc = ''; state.selCity = ''; render(); resetView(); }

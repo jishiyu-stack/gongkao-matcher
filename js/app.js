@@ -414,6 +414,7 @@
     if (state.filters.city) city = state.filters.city.split('|')[1] || '';
     GKMap.setSelection(pc, city);
     renderMapCityChips(pc, city);
+    renderMapSpec(pc);
     $('#mapReset').hidden = !pc;
   }
 
@@ -443,10 +444,28 @@
     }).join('');
   }
 
+  function renderMapSpec(pc) {
+    var box = $('#mapSpec');
+    if (!box) return;
+    var tags = pc && window.GKMap ? GKMap.specOf(pc) : [];
+    if (!tags.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = '<span class="map-spec-name">' + esc(provName(pc)) + ' · 当地特色</span>' +
+      tags.map(function (t) { return '<i>' + esc(t) + '</i>'; }).join('');
+  }
+
   function initMap() {
     if (mapReady || mapLoading) return;
     mapLoading = true;
-    Promise.all([getJSON('data/map/china.json'), getJSON('data/map/cities.json')]).then(function (res) {
+    Promise.all([
+      getJSON('data/map/china.json'),
+      getJSON('data/map/cities.json'),
+      getJSON('data/map/specialties.json').catch(function () { return null; })
+    ]).then(function (res) {
       GKMap.init($('#chinaMap'), {
         onProvince: function (pc) {
           state.filters.provs = [pc];
@@ -468,6 +487,7 @@
         }
       });
       GKMap.setData(res[0], res[1]);
+      if (res[2]) GKMap.setSpecialties(res[2]);
       mapReady = true;
       syncMap();
     }).catch(function () {
