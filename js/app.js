@@ -45,7 +45,7 @@
     results: [],
     filtered: [],
     page: 1,
-    pageSize: 30,
+    pageSize: 15,
     detail: null,
     detailCache: {},
     trends: {},
@@ -291,21 +291,26 @@
   function renderResults() {
     var el = $('#results');
     var empty = $('#empty');
-    var more = $('#loadMoreWrap');
     var meta = $('#resultMeta');
     var list = state.filtered;
 
     if (!list.length) {
       el.innerHTML = '';
       empty.hidden = false;
-      more.hidden = true;
       meta.textContent = '0 个岗位';
+      $('#pager').innerHTML = '';
+      $('#pager').hidden = true;
       return;
     }
     empty.hidden = true;
 
-    var show = state.page * state.pageSize;
-    var slice = list.slice(0, show);
+    var total = list.length;
+    var totalPages = Math.max(1, Math.ceil(total / state.pageSize));
+    if (state.page > totalPages) state.page = totalPages;
+    if (state.page < 1) state.page = 1;
+    var start = (state.page - 1) * state.pageSize;
+    var slice = list.slice(start, start + state.pageSize);
+
     el.innerHTML = slice.map(function (r, idx) {
       var v = r.v;
       var org = v.o;
@@ -322,7 +327,7 @@
         (r.hasFresh ? '<span class="tag amber">限应届</span>' : '') +
         (r.majorOk === 'maybe' ? '<span class="tag amber">专业待核对</span>' : '') +
         r.hitTags.map(function (t) { return '<span class="interest-tag">' + esc(t) + '</span>'; }).join('');
-      return '<article class="card" data-idx="' + idx + '" tabindex="0" role="button">' +
+      return '<article class="card" data-idx="' + (start + idx) + '" tabindex="0" role="button">' +
         '<div class="card-main">' +
         '<div class="card-kicker">' + esc(v.d) + ' · ' + esc(v.b) + '</div>' +
         '<div class="card-title">' + esc(v.p) + '<span class="qty">招 ' + v.q + '</span></div>' +
@@ -335,9 +340,64 @@
         '</div></article>';
     }).join('');
 
-    more.hidden = list.length <= show;
-    meta.innerHTML = '共 <b>' + fmt(list.length) + '</b> 个岗位 · 招录 <b>' + fmt(list.reduce(function (s, r) { return s + r.v.q; }, 0)) +
-      '</b> 人 · 显示 1–' + fmt(slice.length);
+    var quota = list.reduce(function (s, r) { return s + r.v.q; }, 0);
+    meta.innerHTML = '共 <b>' + fmt(total) + '</b> 个岗位 · 招录 <b>' + fmt(quota) + '</b> 人 · 第 <b>' +
+      state.page + '</b> / ' + totalPages + ' 页 · 本页 ' + fmt(start + 1) + '–' + fmt(start + slice.length);
+
+    renderPager(totalPages);
+  }
+
+  function pageWindow(total, cur) {
+    if (total <= 7) {
+      var all = [];
+      for (var i = 1; i <= total; i++) all.push(i);
+      return all;
+    }
+    var arr = [1];
+    var start = Math.max(2, cur - 2);
+    var end = Math.min(total - 1, cur + 2);
+    if (start > 2) arr.push('...');
+    for (var p = start; p <= end; p++) arr.push(p);
+    if (end < total - 1) arr.push('...');
+    arr.push(total);
+    return arr;
+  }
+
+  function renderPager(totalPages) {
+    var box = $('#pager');
+    if (!box) return;
+    if (totalPages <= 1) {
+      box.innerHTML = '';
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    var cur = state.page;
+    var html = '<button type="button" data-page="' + (cur - 1) + '"' + (cur === 1 ? ' disabled' : '') + '>上一页</button>';
+    pageWindow(totalPages, cur).forEach(function (p) {
+      if (p === '...') {
+        html += '<span class="dots">…</span>';
+      } else {
+        html += '<button type="button" data-page="' + p + '"' + (p === cur ? ' class="on"' : '') + '>' + p + '</button>';
+      }
+    });
+    html += '<button type="button" data-page="' + (cur + 1) + '"' + (cur === totalPages ? ' disabled' : '') + '>下一页</button>';
+    html += '<span class="pager-jump">跳至 <input id="pageInput" type="number" min="1" max="' + totalPages +
+      '" value="' + cur + '" aria-label="页码"> 页 <button type="button" id="pageGo">跳转</button></span>';
+    box.innerHTML = html;
+  }
+
+  function goPage(p) {
+    var totalPages = Math.max(1, Math.ceil(state.filtered.length / state.pageSize));
+    var target = clamp(p, 1, totalPages);
+    if (target === state.page) return;
+    state.page = target;
+    renderResults();
+    var meta = $('#resultMeta');
+    if (meta) {
+      var y = meta.getBoundingClientRect().top + window.pageYOffset - 76;
+      window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+    }
   }
 
   function renderActiveFilters() {
@@ -1086,6 +1146,7 @@
 
     $('#sortSel').addEventListener('change', function () {
       state.filters.sort = $('#sortSel').value;
+      state.page = 1;
       applyFilters();
     });
 
@@ -1144,9 +1205,22 @@
       if (r) openDrawer(r);
     });
 
-    $('#loadMore').addEventListener('click', function () {
-      state.page++;
-      renderResults();
+    $('#pager').addEventListener('click', function (e) {
+      if (e.target.closest('#pageGo')) {
+        var v = parseInt($('#pageInput').value, 10);
+        if (v) goPage(v);
+        return;
+      }
+      var b = e.target.closest('button[data-page]');
+      if (b && !b.disabled) goPage(parseInt(b.dataset.page, 10));
+    });
+
+    $('#pager').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.id === 'pageInput') {
+        e.preventDefault();
+        var v = parseInt(e.target.value, 10);
+        if (v) goPage(v);
+      }
     });
 
     $('#provBtn').addEventListener('click', function (e) {
