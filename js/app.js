@@ -101,7 +101,9 @@
   }
 
   var mapReady = false;
+  var mapLoading = false;
   var actSeq = 0;
+  var trendSeq = 0;
 
   function examMeta(e) {
     return state.index && state.index.exams ? state.index.exams[e] : null;
@@ -260,6 +262,7 @@
     var out = [];
     var counts = { ok: 0, pending: 0, fail: 0 };
     var quota = 0, quotaOk = 0, quotaPending = 0;
+    var hasScore = false, hasRatio = false;
     for (var i = 0; i < D.rows.length; i++) {
       var r = GK.evaluate(D.rows[i], D.dict, state.profile, state.exam, ctx);
       if (r.status === 'fail') {
@@ -270,19 +273,47 @@
       counts[r.status]++;
       quota += r.v.q;
       if (r.status === 'ok') quotaOk += r.v.q; else quotaPending += r.v.q;
+      if (r.score != null) hasScore = true;
+      if (r.ratio != null) hasRatio = true;
       out.push(r);
     }
     state.results = out;
     state.counts = counts;
+    state.hasScore = hasScore;
+    state.hasRatio = hasRatio;
     state.eligibleQuota = quota;
     state.quotaOk = quotaOk;
     state.quotaPending = quotaPending;
     state.failCache = null;
     state.page = 1;
+    syncSortOptions();
     renderCityOptions();
     applyFilters();
     renderSummary();
     updateYearBanner();
+  }
+
+  /* 进面分 / 报录比排序：当前年度没有这类数据时禁用，避免静默退回默认顺序 */
+  function syncSortOptions() {
+    var sel = $('#sortSel');
+    if (!sel) return;
+    var canScore = (state.exam === 'gk' || state.exam === 'sk') && !!state.hasScore;
+    var canRatio = state.exam === 'sk' && !!state.hasRatio;
+    var scoreOpt = sel.querySelector('option[value="score"]');
+    var ratioOpt = sel.querySelector('option[value="ratio"]');
+    if (scoreOpt) {
+      scoreOpt.disabled = !canScore;
+      scoreOpt.textContent = canScore ? '进面分低→高' : '进面分低→高（本年度暂无数据）';
+    }
+    if (ratioOpt) {
+      ratioOpt.disabled = !canRatio;
+      ratioOpt.textContent = canRatio ? '报录比低→高' : '报录比低→高（暂无数据）';
+    }
+    if ((!canScore && sel.value === 'score') || (!canRatio && sel.value === 'ratio')) {
+      sel.value = 'fit';
+      state.filters.sort = 'fit';
+      toast('本年度暂无该排序所需的数据，已改回按贴合度');
+    }
   }
 
   function applyFilters() {
@@ -413,6 +444,8 @@
   }
 
   function initMap() {
+    if (mapReady || mapLoading) return;
+    mapLoading = true;
     Promise.all([getJSON('data/map/china.json'), getJSON('data/map/cities.json')]).then(function (res) {
       GKMap.init($('#chinaMap'), {
         onProvince: function (pc) {
@@ -438,6 +471,7 @@
       mapReady = true;
       syncMap();
     }).catch(function () {
+      mapLoading = false;
       $('#mapHint').textContent = '地图加载失败，可继续用地区筛选';
     });
   }
@@ -560,13 +594,22 @@
       empty.hidden = false;
       var ep = empty.querySelector('p');
       var es = empty.querySelector('.empty-sub');
-      if (state.strictYear) {
+      var clearBtn = $('#emptyClear');
+      var f = state.filters;
+      var query = f.q.trim();
+      var sc = state.scopeCounts || { ok: 0, pending: 0, all: 0 };
+      if (clearBtn) clearBtn.hidden = !query;
+      if (query) {
+        if (ep) ep.textContent = '没有匹配「' + query + '」的岗位';
+        if (es) es.textContent = '换个关键词，或清除搜索词看当前条件下的全部岗位';
+      } else if (state.strictYear) {
         if (ep) ep.textContent = '严格校验下没有可报岗位';
-        if (es) es.textContent = '点上方「暂不符合」查看原因，或切回「模拟报考」了解岗位方向';
-      } else if (state.filters.scope === 'ok' && (state.counts.pending || 0) > 0) {
+        if (es) es.textContent = '你是 ' + state.profile.gradYear + ' 届，' + state.year +
+          ' 年度考试时尚未毕业；可点上方「暂不符合」看原因，或切回「模拟报考」了解岗位方向';
+      } else if (f.scope === 'ok' && sc.pending > 0) {
         if (ep) ep.textContent = '暂无明确可报岗位';
-        if (es) es.textContent = '切到「待核对」查看 ' + fmt(state.counts.pending) + ' 个有条件的岗位';
-      } else if (state.filters.scope === 'pending') {
+        if (es) es.textContent = '切到「待核对」查看 ' + fmt(sc.pending) + ' 个有条件的岗位';
+      } else if (f.scope === 'pending') {
         if (ep) ep.textContent = '暂无待核对岗位';
         if (es) es.textContent = '切到「全部」或「明确可报」看看';
       } else {
@@ -608,8 +651,6 @@
         (r.majorOk === 'maybe' ? '<span class="tag amber">专业待核对</span>' : '') +
         r.hitTags.map(function (t) { return '<span class="interest-tag">' + esc(t) + '</span>'; }).join('');
       return '<article class="card" data-idx="' + (start + idx) + '" tabindex="0" role="button">' +
-        '<button type="button" class="card-fav' + (isFav(r) ? ' on' : '') + '" data-idx="' + (start + idx) +
-        '" aria-label="收藏" title="收藏">' + (isFav(r) ? '★' : '☆') + '</button>' +
         '<div class="card-main">' +
         '<div class="card-kicker">' + esc(v.d) + (v.b ? ' · ' + esc(v.b) : '') + '</div>' +
         '<div class="card-title">' + esc(v.p) + '<span class="qty">招 ' + v.q + '</span></div>' +
@@ -617,7 +658,10 @@
         '<div class="card-sub"><span>' + esc(v.code) + '</span><span>' + esc(org) + '</span></div>' +
         '</div>' +
         '<div class="card-side">' +
-        '<div class="comp"><span class="comp-num">' + r.comp + '</span><span class="comp-lab">竞争参考/100</span></div>' +
+        '<div class="comp"><div class="comp-row">' +
+        '<button type="button" class="card-fav' + (isFav(r) ? ' on' : '') + '" data-idx="' + (start + idx) +
+        '" aria-label="收藏" title="收藏">' + (isFav(r) ? '★' : '☆') + '</button>' +
+        '<span class="comp-num">' + r.comp + '</span></div><span class="comp-lab">竞争参考/100</span></div>' +
         '<span class="comp-basis">' + basisLabel(r) + '</span>' +
         '<button type="button" class="card-compare' + (isCompared(r) ? ' on' : '') + '" data-idx="' + (start + idx) + '">' +
         (isCompared(r) ? '已选' : '对比') + '</button>' +
@@ -1161,6 +1205,10 @@
     localStorage.setItem(LS_PROFILE, JSON.stringify(state.profile));
   }
 
+  function hasSavedProfile() {
+    try { return !!localStorage.getItem(LS_PROFILE); } catch (e) { return false; }
+  }
+
   function updateBanner() {
     var p = state.profile;
     var provs = p.provs.length ? p.provs.map(provName).join('、') : '全国';
@@ -1175,6 +1223,8 @@
     var gap = $('#bannerGap');
     gap.hidden = !gaps.length;
     gap.textContent = gaps.length ? '未填' + gaps.join('/') + '，相关限制岗位暂按待核对计入' : '';
+    var demo = $('#bannerDemo');
+    if (demo) demo.hidden = hasSavedProfile();
   }
 
   function updateGradHint() {
@@ -1309,14 +1359,15 @@
 
   /* ---------- 趋势 ---------- */
 
-  function renderBars(items, valFn, maxPx) {
+  function renderBars(items, valFn, maxPx, subFn) {
     var max = Math.max.apply(null, items.map(valFn).concat([1]));
     return '<div class="bars">' + items.map(function (it) {
       var v = valFn(it);
       var h = Math.max(4, Math.round(v / max * maxPx));
       return '<div class="bar-col"><span class="bar-val">' + fmt(v) + '</span>' +
         '<div class="bar" style="height:' + h + 'px"></div>' +
-        '<span class="bar-lab">' + it.y + '</span></div>';
+        '<span class="bar-lab">' + it.y + '</span>' +
+        (subFn ? '<span class="bar-sub">' + subFn(it) + '</span>' : '') + '</div>';
     }).join('') + '</div>';
   }
 
@@ -1324,7 +1375,8 @@
     var exam = state.exam;
     var meta = state.index.exams[exam];
     var years = meta.years.slice().sort(function (a, b) { return a - b; });
-    var hint = '按当前档案计算 · ' + DEGREE_LABEL[state.profile.degreeLevel] + ' · ' + state.profile.major;
+    var hint = '按当前档案计算 · ' + DEGREE_LABEL[state.profile.degreeLevel] + ' · ' + state.profile.major +
+      (state.strictYear ? ' · 严格校验' : ' · 模拟报考');
     $('#trendHint').textContent = hint;
     GK.prepare(state.profile, state.majors);
 
@@ -1334,33 +1386,39 @@
     }
     $('#trendMine').innerHTML = '<p class="hint">正在读取历年职位表并逐条匹配…</p>';
     var rows = [];
+    var seq = ++trendSeq;
     var chain = Promise.resolve();
     years.forEach(function (y) {
       chain = chain.then(function () {
+        if (seq !== trendSeq) return null;
         $('#trendMine').innerHTML = '<p class="hint">正在计算 ' + y + ' 年…</p>';
         return ensureData(exam, y).then(function (D) {
-          var n = 0, q = 0, sSum = 0, sN = 0;
+          if (seq !== trendSeq) return;
+          var ctx = { year: y, strictYear: state.strictYear };
+          var ok = 0, pending = 0, q = 0, sSum = 0, sN = 0;
           for (var i = 0; i < D.rows.length; i++) {
-            var r = GK.evaluate(D.rows[i], D.dict, state.profile, state.exam);
-            if (r) {
-              n++;
-              q += r.v.q;
-              if (r.score != null) { sSum += r.score; sN++; }
-            }
+            var r = GK.evaluate(D.rows[i], D.dict, state.profile, exam, ctx);
+            if (r.status === 'fail') continue;
+            if (r.status === 'ok') ok++; else pending++;
+            q += r.v.q;
+            if (r.score != null) { sSum += r.score; sN++; }
           }
           var st = meta.stats[String(y)] || { positions: D.rows.length, quota: 0 };
           rows.push({
-            y: y, n: n, q: q, total: st.positions, totalQ: st.quota,
+            y: y, ok: ok, pending: pending, n: ok + pending, q: q,
+            total: st.positions, totalQ: st.quota,
             avgScore: sN ? sSum / sN : null
           });
         });
       });
     });
     chain.then(function () {
+      if (seq !== trendSeq) return;
       state.trendRows[exam] = rows;
       state.trendTabLoaded[exam] = true;
       drawTrends();
     }).catch(function () {
+      if (seq !== trendSeq) return;
       $('#trendMine').innerHTML = '<p class="hint">加载失败，请刷新重试。</p>';
     });
   }
@@ -1370,12 +1428,24 @@
     var rows = state.trendRows[exam] || [];
     if (!rows.length) return;
     var showScore = exam === 'gk';
-    $('#trendMine').innerHTML = renderBars(rows, function (r) { return r.n; }, 120) +
-      '<table class="trend-table"><thead><tr><th>年份</th><th>可报岗位</th><th>招录人数</th><th>占总岗位</th>' +
+    var allZero = rows.every(function (r) { return r.n === 0; });
+    var zeroNote = '';
+    if (allZero) {
+      zeroNote = state.strictYear
+        ? '<p class="hint">严格校验下你是 ' + state.profile.gradYear + ' 届，历年考试时都尚未毕业，所以各年可报都是 0；切回「模拟报考」可以看趋势。</p>'
+        : '<p class="hint">当前档案在历年职位表里都没有初步匹配的岗位，请检查专业或学历是否填错。</p>';
+    }
+    var allTitle = $('#trendAllTitle');
+    if (allTitle) allTitle.textContent = examName(exam) + '大盘 · 逐年';
+    $('#trendMine').innerHTML = renderBars(rows, function (r) { return r.n; }, 120, function (r) {
+      return '明确 ' + fmt(r.ok);
+    }) + zeroNote +
+      '<table class="trend-table"><thead><tr><th>年份</th><th>明确可报</th><th>待核对</th><th>初步匹配</th>' +
+      '<th class="col-opt">招录人数</th><th>占总岗位</th>' +
       (showScore ? '<th>平均进面分</th>' : '') + '</tr></thead><tbody>' +
       rows.map(function (r) {
-        return '<tr><td>' + r.y + '</td><td>' + fmt(r.n) + '</td><td>' + fmt(r.q) + '</td><td>' +
-          (r.total ? (r.n / r.total * 100).toFixed(1) : '0') + '%</td>' +
+        return '<tr><td>' + r.y + '</td><td>' + fmt(r.ok) + '</td><td>' + fmt(r.pending) + '</td><td>' + fmt(r.n) + '</td><td class="col-opt">' +
+          fmt(r.q) + '</td><td>' + (r.total ? (r.n / r.total * 100).toFixed(1) : '0') + '%</td>' +
           (showScore ? '<td>' + (r.avgScore == null ? '—' : r.avgScore.toFixed(1)) + '</td>' : '') +
           '</tr>';
       }).join('') + '</tbody></table>';
@@ -1545,6 +1615,196 @@
     return location.origin + location.pathname + '?' + p.toString();
   }
 
+  /* ---------- 条件试算 ---------- */
+
+  var whatIfSeq = 0;
+  var whatIfBase = null;
+  var whatIfMajors = [];
+  var DEGREE2_DEFAULT = { 1: '', 2: '学士', 3: '硕士', 4: '博士' };
+
+  function cloneProfile(p, patch) {
+    var q = Object.assign({}, p, patch || {});
+    q.interests = (p.interests || []).slice();
+    q.provs = (p.provs || []).slice();
+    return GK.prepare(q, state.majors);
+  }
+
+  function whatIfPlan() {
+    var p = state.profile;
+    var mk = function (label, fields, patch, cur) {
+      return { label: label, fields: fields, profile: cloneProfile(p, patch), cur: !!cur };
+    };
+    return [
+      { key: 'base', title: '', variants: [{ label: '当前条件', fields: [], profile: p, cur: true }] },
+      { key: 'degree', title: '最高学历', note: '学位按对应学历计', variants: [
+        mk('大专', ['degree', 'degree2'], { degreeLevel: 1, degree2: DEGREE2_DEFAULT[1] }, p.degreeLevel === 1),
+        mk('本科', ['degree', 'degree2'], { degreeLevel: 2, degree2: DEGREE2_DEFAULT[2] }, p.degreeLevel === 2),
+        mk('硕士研究生', ['degree', 'degree2'], { degreeLevel: 3, degree2: DEGREE2_DEFAULT[3] }, p.degreeLevel === 3),
+        mk('博士研究生', ['degree', 'degree2'], { degreeLevel: 4, degree2: DEGREE2_DEFAULT[4] }, p.degreeLevel === 4)
+      ] },
+      { key: 'degree2', title: '学位', variants: [
+        mk('无学位', ['degree2'], { degree2: '' }, !p.degree2),
+        mk('学士', ['degree2'], { degree2: '学士' }, p.degree2 === '学士'),
+        mk('硕士', ['degree2'], { degree2: '硕士' }, p.degree2 === '硕士'),
+        mk('博士', ['degree2'], { degree2: '博士' }, p.degree2 === '博士')
+      ] },
+      { key: 'political', title: '政治面貌', variants: ['中共党员', '中共预备党员', '共青团员', '群众'].map(function (x) {
+        return mk(x, ['political'], { political: x }, p.political === x);
+      }) },
+      { key: 'grass', title: '基层工作年限', variants: [[0, '0 年'], [1, '1 年'], [2, '2 年'], [3, '3 年'], [5, '5 年以上']].map(function (x) {
+        return mk(x[1], ['grass'], { grassrootsYears: x[0] }, (p.grassrootsYears || 0) === x[0]);
+      }) },
+      { key: 'fresh', title: '应届身份', variants: [
+        mk('应届毕业生', ['fresh', 'year'], { fresh: true }, !!p.fresh),
+        mk('非应届', ['fresh', 'year'], { fresh: false }, !p.fresh)
+      ] },
+      { key: 'gender', title: '性别', variants: [['男', '男'], ['女', '女'], ['', '不填']].map(function (x) {
+        return mk(x[1], ['gender'], { gender: x[0] }, (p.gender || '') === x[0]);
+      }) },
+      { key: 'project', title: '服务基层项目', variants: ['无', '大学生村官', '三支一扶', '西部计划', '特岗教师', '退役士兵'].map(function (x) {
+        return mk(x, ['project'], { project: x }, (p.project || '无') === x);
+      }) }
+    ];
+  }
+
+  /* 分片计算，避免大数据集卡住界面；期间若弹窗关闭或条件变了，结果作废 */
+  function runWhatIf(plan, onProgress) {
+    var D = state.dataCache[state.exam + ':' + state.year];
+    if (!D) return Promise.reject(new Error('数据还没加载完'));
+    GK.prepare(state.profile, state.majors);
+    var ctx = { year: state.year, strictYear: state.strictYear };
+    var total = D.rows.length;
+    var step = 20000;
+    var seq = ++whatIfSeq;
+    var acc = plan.map(function (g) {
+      return g.variants.map(function () { return { ok: 0, pending: 0, fail: 0 }; });
+    });
+    var pos = 0;
+    return new Promise(function (resolve, reject) {
+      function tick() {
+        if (seq !== whatIfSeq) { reject(new Error('cancelled')); return; }
+        var end = Math.min(total, pos + step);
+        var part = GK.whatIf(D.rows, D.dict, state.profile, ctx, plan, pos, end);
+        for (var g = 0; g < acc.length; g++) {
+          for (var k = 0; k < acc[g].length; k++) {
+            acc[g][k].ok += part[g][k].ok;
+            acc[g][k].pending += part[g][k].pending;
+            acc[g][k].fail += part[g][k].fail;
+          }
+        }
+        pos = end;
+        if (onProgress) onProgress(pos / total);
+        if (pos < total) setTimeout(tick, 0);
+        else resolve(acc);
+      }
+      tick();
+    });
+  }
+
+  function wiDelta(n, base) {
+    var d = n - base;
+    if (!d) return '<span class="wi-flat">±0</span>';
+    return '<span class="' + (d > 0 ? 'wi-up' : 'wi-down') + '">' + (d > 0 ? '+' : '−') + fmt(Math.abs(d)) + '</span>';
+  }
+
+  var WI_HEAD = '<thead><tr><th>条件</th><th>明确可报</th><th class="col-opt">待核对</th><th>初步匹配</th>' +
+    '<th title="相对当前条件的明确可报变化">变化</th></tr></thead>';
+
+  function wiRow(label, c, base, cur) {
+    return '<tr' + (cur ? ' class="cur"' : '') + '><td>' + esc(label) + (cur ? ' <span class="wi-cur">当前</span>' : '') +
+      '</td><td>' + fmt(c.ok) + '</td><td class="col-opt">' + fmt(c.pending) + '</td><td>' + fmt(c.ok + c.pending) +
+      '</td><td>' + wiDelta(c.ok, base.ok) + '</td></tr>';
+  }
+
+  function wiGroupHTML(g, counts, base, noFlat) {
+    var flat = !noFlat && g.variants.every(function (v, i) {
+      return counts[i].ok === base.ok && counts[i].pending === base.pending;
+    });
+    return '<section class="wi-group"><h3>' + esc(g.title) +
+      (g.note ? '<span class="hint">' + esc(g.note) + '</span>' : '') + '</h3>' +
+      '<table class="wi-table">' + WI_HEAD + '<tbody>' +
+      g.variants.map(function (v, i) { return wiRow(v.label, counts[i], base, v.cur); }).join('') +
+      '</tbody></table>' +
+      (flat ? '<p class="hint wi-flat-note">这一项在当前年度的职位表里没有改变任何岗位的结论，所以改了也没变化。</p>' : '') +
+      '</section>';
+  }
+
+  function renderWhatIfMajors() {
+    if (!whatIfMajors.length) { $('#wiMajorOut').innerHTML = ''; return; }
+    var base = whatIfBase || { ok: 0 };
+    $('#wiMajorOut').innerHTML = '<table class="wi-table">' + WI_HEAD + '<tbody>' +
+      whatIfMajors.map(function (m) { return wiRow(m.label, m, base, false); }).join('') +
+      '</tbody></table>';
+  }
+
+  function openWhatIf() {
+    var D = state.dataCache[state.exam + ':' + state.year];
+    if (!D) { toast('数据还在加载，稍后再试'); return; }
+    whatIfBase = null;
+    whatIfMajors = [];
+    $('#wiSub').textContent = examName(state.exam) + ' ' + state.year + ' 年度 · ' +
+      (state.strictYear ? '严格校验' : '模拟报考') + ' · 按全部 ' + fmt(D.rows.length) +
+      ' 个岗位计算，不含地区、搜索等筛选；只试算，不改你的档案。';
+    $('#wiBase').innerHTML = '';
+    $('#wiBody').innerHTML = '<p class="hint">正在计算…</p>';
+    $('#wiMajorOut').innerHTML = '';
+    $('#wiMajor').value = '';
+    $('#wiStatus').textContent = '正在计算…';
+    $('#whatIfModal').hidden = false;
+    document.body.classList.add('locked');
+    var plan = whatIfPlan();
+    runWhatIf(plan, function (r) {
+      $('#wiStatus').textContent = '正在计算… ' + Math.round(r * 100) + '%';
+    }).then(function (acc) {
+      var base = acc[0][0];
+      whatIfBase = base;
+      var c = state.counts || { ok: 0, pending: 0 };
+      var same = base.ok === c.ok && base.pending === c.pending;
+      var p = state.profile;
+      var gradBlock = base.ok + base.pending === 0 && state.strictYear && p.fresh && p.gradYear && state.year < p.gradYear;
+      $('#wiBase').innerHTML = '当前条件：明确可报 <b>' + fmt(base.ok) + '</b> · 待核对 <b>' + fmt(base.pending) +
+        '</b> · 初步匹配 <b>' + fmt(base.ok + base.pending) + '</b><span class="hint">' +
+        (same ? '与列表页统计一致。' : '注意：与列表页统计不一致（' + fmt(c.ok) + ' / ' + fmt(c.pending) + '），以列表页为准。') +
+        (gradBlock ? '严格校验下你是 ' + p.gradYear + ' 届，' + state.year + ' 年度考试时尚未毕业，所以改其他条件也还是 0；切回「模拟报考」再看试算。' : '') +
+        '</span>';
+      $('#wiBody').innerHTML = plan.slice(1).map(function (g, i) {
+        return wiGroupHTML(g, acc[i + 1], base, gradBlock);
+      }).join('');
+      $('#wiStatus').textContent = '共 ' + fmt(D.rows.length) + ' 个岗位';
+    }).catch(function (e) {
+      if (e && e.message === 'cancelled') return;
+      $('#wiBody').innerHTML = '<p class="hint">计算失败，请关掉重试。</p>';
+      $('#wiStatus').textContent = '';
+    });
+  }
+
+  function closeWhatIf() {
+    whatIfSeq++;
+    $('#whatIfModal').hidden = true;
+    document.body.classList.remove('locked');
+  }
+
+  function runWhatIfMajor(name) {
+    var m = String(name || '').trim();
+    if (!m) { toast('先输入专业名称'); return; }
+    if (!whatIfBase) { toast('还在计算，稍等一下'); return; }
+    var plan = [{ key: 'major', variants: [{ label: m, fields: ['major'], profile: cloneProfile(state.profile, { major: m }) }] }];
+    $('#wiStatus').textContent = '正在计算「' + m + '」…';
+    runWhatIf(plan, function (r) {
+      $('#wiStatus').textContent = '正在计算「' + m + '」… ' + Math.round(r * 100) + '%';
+    }).then(function (acc) {
+      var c = acc[0][0];
+      var hit = whatIfMajors.filter(function (x) { return x.label === m; })[0];
+      if (hit) { hit.ok = c.ok; hit.pending = c.pending; }
+      else whatIfMajors.push({ label: m, ok: c.ok, pending: c.pending });
+      renderWhatIfMajors();
+      $('#wiStatus').textContent = '已算完「' + m + '」';
+    }).catch(function (e) {
+      if (e && e.message === 'cancelled') return;
+      $('#wiStatus').textContent = '计算失败，请重试';
+    });
+  }
+
   /* ---------- 初始化 ---------- */
 
   function init() {
@@ -1556,7 +1816,6 @@
     } catch (e) { state.history = []; }
 
     bindEvents();
-    initMap();
 
     getJSON('data/index.json').then(function (idx) {
       state.index = idx;
@@ -1584,7 +1843,7 @@
         $('#loading').hidden = false;
         activateExam(state.exam, state.year).then(function () {
           $('#loading').hidden = true;
-          if (!localStorage.getItem(LS_PROFILE)) openProfile();
+          if (!hasSavedProfile()) openProfile();
         }).catch(function (e) {
           $('#loading').hidden = true;
           $('#results').innerHTML = '<div class="empty"><div class="empty-mark">!</div><p>数据加载失败</p><p class="empty-sub">' + esc(e.message) + '</p></div>';
@@ -1640,6 +1899,27 @@
   function bindEvents() {
     $('#btnProfile').addEventListener('click', openProfile);
     $('#bannerEdit').addEventListener('click', openProfile);
+    $('#bannerDemo').addEventListener('click', openProfile);
+    $('#btnWhatIf').addEventListener('click', openWhatIf);
+    $('#failWhatIf').addEventListener('click', openWhatIf);
+    $('#wiClose').addEventListener('click', closeWhatIf);
+    $('#wiDone').addEventListener('click', closeWhatIf);
+    $('#wiMajorBtn').addEventListener('click', function () { runWhatIfMajor($('#wiMajor').value); });
+    $('#wiMajor').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); runWhatIfMajor($('#wiMajor').value); }
+    });
+    $$('#wiMajorChips button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        $('#wiMajor').value = b.dataset.major;
+        runWhatIfMajor(b.dataset.major);
+      });
+    });
+    $('#emptyClear').addEventListener('click', function () {
+      state.filters.q = '';
+      $('#q').value = '';
+      state.page = 1;
+      applyFilters();
+    });
     $('#profileClose').addEventListener('click', closeProfile);
     $('#cancelProfile').addEventListener('click', closeProfile);
     $('#saveProfile').addEventListener('click', commitProfile);
@@ -1688,16 +1968,21 @@
     $$('#yearBanner .yb-modes button').forEach(function (b) {
       b.addEventListener('click', function () {
         state.strictYear = b.dataset.mode === 'strict';
+        state.trendTabLoaded = {};
         recompute();
+        if (!$('#view-trend').hidden) renderTrendTab();
       });
     });
 
     $('#statFail').addEventListener('click', toggleFailPanel);
     $('#failClose').addEventListener('click', toggleFailPanel);
     $('#mapToggle').addEventListener('click', function () {
-      setMapOpen($('#mapCard').classList.contains('collapsed'));
+      var open = $('#mapCard').classList.contains('collapsed');
+      setMapOpen(open);
+      if (open) initMap();
     });
     setMapOpen(window.innerWidth >= 760 && localStorage.getItem('gk_map_open') === '1');
+    if (!$('#mapCard').classList.contains('collapsed')) initMap();
 
     var qTimer = null;
     $('#q').addEventListener('input', function () {
@@ -1993,6 +2278,7 @@
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       if (!$('#compareModal').hidden) closeCompare();
+      else if (!$('#whatIfModal').hidden) closeWhatIf();
       else if (!$('#profileModal').hidden) closeProfile();
       else if (!$('#drawer').hidden) closeDrawer();
       else if (!$('#provPop').hidden) $('#provPop').hidden = true;

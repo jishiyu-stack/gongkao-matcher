@@ -275,10 +275,9 @@
 
   var DEG_LABEL = { 1: '大专', 2: '本科', 3: '硕士研究生', 4: '博士研究生' };
 
-  /* 评估一个岗位。返回 status: ok / pending / fail */
-  function evaluate(row, D, p, examType, ctx) {
-    ctx = ctx || {};
-    var v = {
+  /* 把一行职位表还原成带字段名的对象 */
+  function viewOf(row, D) {
+    return {
       code: row[0],
       d: D.d[row[1]], b: D.b[row[2]], p: D.p[row[3]], l: D.l[row[4]], e: D.e[row[5]],
       m: D.m[row[6]], g: D.g[row[7]], g2: D.g2[row[8]], pol: D.pol[row[9]],
@@ -289,6 +288,12 @@
       ratio: row[21] == null || row[21] === '' ? null : row[21],
       city: D.city ? (D.city[row[22]] || '') : ''
     };
+  }
+
+  /* 评估一个岗位。返回 status: ok / pending / fail */
+  function evaluate(row, D, p, examType, ctx) {
+    ctx = ctx || {};
+    var v = viewOf(row, D);
     var flags = v.flags.split(',').filter(Boolean);
     var fails = [];
     var warns = [];
@@ -380,7 +385,119 @@
     };
   }
 
+  /* ---------- 单条件试算 ---------- */
+
+  var FIELDS = ['degree', 'degree2', 'major', 'political', 'grass', 'project', 'year', 'fresh', 'gender'];
+
+  /* 单个字段的判定：{ fail, warn }。与 evaluate 里对应段落逐条一致，只算状态不算原因文案 */
+  function checkField(name, v, p, ctx) {
+    ctx = ctx || {};
+    var examYear = ctx.year || null;
+    switch (name) {
+      case 'degree': {
+        var range = degreeRange(v.g);
+        return { fail: p.degreeLevel < range[0] || p.degreeLevel > range[1], warn: false };
+      }
+      case 'degree2': {
+        var d2 = matchDegree2(v.g2, p);
+        return { fail: !d2.ok, warn: !!d2.warn };
+      }
+      case 'major': {
+        var mj = matchMajor(v.m, p);
+        return { fail: mj.ok === 'no', warn: mj.ok === 'maybe' };
+      }
+      case 'political': {
+        var pol = matchPolitical(v.pol, p);
+        return { fail: !pol.ok, warn: !!pol.warn };
+      }
+      case 'grass': {
+        var gr = matchGrass(v.gr, p);
+        return { fail: !gr.ok, warn: !!gr.warn };
+      }
+      case 'project': {
+        var pj = matchProject(v.pr, p);
+        return { fail: !pj.ok, warn: false };
+      }
+      case 'year':
+        return {
+          fail: !!(ctx.strictYear && p.fresh && p.gradYear && examYear && examYear < p.gradYear),
+          warn: false
+        };
+      case 'fresh': {
+        if (v.flags.split(',').indexOf('f') < 0) return { fail: false, warn: false };
+        if (!p.fresh) return { fail: true, warn: false };
+        return {
+          fail: !!(ctx.strictYear && examYear && p.gradYear && examYear !== p.gradYear),
+          warn: false
+        };
+      }
+      case 'gender': {
+        var fl = v.flags.split(',');
+        var fail = false, warn = false;
+        if (fl.indexOf('gm') >= 0) {
+          if (p.gender === '女') fail = true; else if (!p.gender) warn = true;
+        }
+        if (fl.indexOf('gf') >= 0) {
+          if (p.gender === '男') fail = true; else if (!p.gender) warn = true;
+        }
+        return { fail: fail, warn: warn };
+      }
+    }
+    return { fail: false, warn: false };
+  }
+
+  /* 一次遍历算出多组「改一个条件」后的可报数量。
+     plan: [{ variants: [{ fields: ['degree','degree2'], profile: {...} }] }]
+     未被改动的字段沿用当前档案的判定，所以每行只重算被改动的那几个字段。
+     返回与 plan 同形的计数：[[{ ok, pending, fail }, ...], ...] */
+  function whatIf(rows, D, p, ctx, plan, start, end) {
+    ctx = ctx || {};
+    if (start == null) start = 0;
+    if (end == null) end = rows.length;
+    var res = plan.map(function (g) {
+      return g.variants.map(function () { return { ok: 0, pending: 0, fail: 0 }; });
+    });
+    var baseFail = {}, baseWarn = {};
+    for (var i = start; i < end; i++) {
+      var v = viewOf(rows[i], D);
+      var fl = v.flags.split(',');
+      var flagWarn = fl.indexOf('h') >= 0 || fl.indexOf('c') >= 0 || fl.indexOf('e') >= 0;
+      for (var f = 0; f < FIELDS.length; f++) {
+        var c = checkField(FIELDS[f], v, p, ctx);
+        baseFail[FIELDS[f]] = c.fail;
+        baseWarn[FIELDS[f]] = c.warn;
+      }
+      for (var g = 0; g < plan.length; g++) {
+        var variants = plan[g].variants;
+        for (var k = 0; k < variants.length; k++) {
+          var over = variants[k].fields || [];
+          var vp = variants[k].profile || p;
+          var fail = false, warn = flagWarn;
+          for (var f2 = 0; f2 < FIELDS.length; f2++) {
+            var name = FIELDS[f2];
+            if (over.indexOf(name) >= 0) {
+              var c2 = checkField(name, v, vp, ctx);
+              if (c2.fail) fail = true;
+              if (c2.warn) warn = true;
+            } else {
+              if (baseFail[name]) fail = true;
+              if (baseWarn[name]) warn = true;
+            }
+          }
+          var slot = res[g][k];
+          if (fail) slot.fail++;
+          else if (warn) slot.pending++;
+          else slot.ok++;
+        }
+      }
+    }
+    return res;
+  }
+
   return {
+    viewOf: viewOf,
+    checkField: checkField,
+    whatIf: whatIf,
     degreeRange: degreeRange,
     matchMajor: matchMajor,
     matchPolitical: matchPolitical,

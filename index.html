@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f5f0">
 <meta name="description" content="按个人条件比对国考、31 省省考、选调生、天津市考、天津事业单位职位表，支持地市筛选与地图选城市。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="公考岗位匹配台">
+<meta property="og:title" content="公考岗位匹配台 · 按你的条件逐条比对国考 / 省考 / 选调生职位表">
+<meta property="og:description" content="按个人条件比对国考、31 省省考、选调生、天津市考、天津事业单位职位表，支持地市筛选与地图选城市。">
+<meta property="og:url" content="https://jishiyu-stack.github.io/gongkao-matcher/">
+<meta property="og:image" content="https://jishiyu-stack.github.io/gongkao-matcher/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="公考匹配台">
@@ -58,7 +65,9 @@
         <span class="banner-label">我的条件</span>
         <span id="bannerText">尚未设置</span>
         <span class="banner-gap" id="bannerGap" hidden></span>
+        <button type="button" class="banner-demo" id="bannerDemo" hidden>示例条件 · 点这里换成你的</button>
       </div>
+      <button type="button" class="link-btn banner-whatif" id="btnWhatIf">条件试算</button>
       <button type="button" class="link-btn" id="bannerEdit">修改</button>
     </div>
 
@@ -165,7 +174,10 @@
       <div class="fail-head">
         <strong>暂不符合</strong>
         <span class="hint" id="failSummary"></span>
-        <button type="button" class="link-btn" id="failClose">收起</button>
+        <span class="fail-acts">
+          <button type="button" class="link-btn" id="failWhatIf">试试改条件</button>
+          <button type="button" class="link-btn" id="failClose">收起</button>
+        </span>
       </div>
       <div id="failList"></div>
     </div>
@@ -174,6 +186,7 @@
       <div class="empty-mark">∅</div>
       <p>没有符合条件的岗位</p>
       <p class="empty-sub">试试放宽地区、竞争或专业筛选</p>
+      <button type="button" class="link-btn" id="emptyClear" hidden>清除搜索词</button>
     </div>
     <div class="skeleton-wrap" id="loading" hidden>
       <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
@@ -195,7 +208,7 @@
     </div>
     <div class="panel">
       <div class="panel-head">
-        <h3>国考大盘 · 逐年</h3>
+        <h3 id="trendAllTitle">大盘 · 逐年</h3>
       </div>
       <div id="trendAll" class="trend-body">—</div>
     </div>
@@ -423,6 +436,45 @@
       <div class="foot-btns">
         <button type="button" class="btn ghost" id="cancelProfile">取消</button>
         <button type="button" class="btn" id="saveProfile">保存并匹配</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 条件试算 ============ -->
+<div class="modal" id="whatIfModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <h2>条件试算</h2>
+        <p id="wiSub">只试算，不会修改你的档案。</p>
+      </div>
+      <button type="button" class="icon-btn" id="wiClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="wi-base" id="wiBase"></div>
+      <div id="wiBody"></div>
+      <div class="form-sec wi-major">
+        <h3>换个专业试试</h3>
+        <div class="wi-major-row">
+          <input id="wiMajor" type="text" list="majorList" placeholder="输入专业名称" autocomplete="off">
+          <button type="button" class="btn" id="wiMajorBtn">试算</button>
+        </div>
+        <div class="quick-majors" id="wiMajorChips">
+          <button type="button" data-major="法学">法学</button>
+          <button type="button" data-major="会计学">会计学</button>
+          <button type="button" data-major="汉语言文学">汉语言文学</button>
+          <button type="button" data-major="计算机科学与技术">计算机科学与技术</button>
+          <button type="button" data-major="软件工程">软件工程</button>
+          <button type="button" data-major="英语">英语</button>
+        </div>
+        <div id="wiMajorOut"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span class="hint" id="wiStatus"></span>
+      <div class="foot-btns">
+        <button type="button" class="btn" id="wiDone">关闭</button>
       </div>
     </div>
   </div>
