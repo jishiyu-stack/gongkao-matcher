@@ -15,7 +15,7 @@
   var LS_PROFILE = 'gk_profile_v1';
   var LS_FAV = 'gk_fav_v1';
   var LS_HIS = 'gk_history_v1';
-  var DATA_VER = '20261206-5';
+  var DATA_VER = '20261206-6';
 
   var INTERESTS = ['文字', '宣传', '数据', '技术', '执法', '财务', '外事', '服务', '党建'];
   var DEGREE_LABEL = { 1: '大专', 2: '本科', 3: '硕士研究生', 4: '博士研究生' };
@@ -129,23 +129,28 @@
       note = y === 2026
         ? '省考 · 2026 年 26 省（山西、甘肃、贵州、辽宁、陕西暂缺，可切 2025 年）'
         : '省考 · 2025 年 31 省（全覆盖）';
+    } else if (exam === 'xd') {
+      var xst = meta.stats[String(y)] || { positions: 0, provinces: [] };
+      note = '选调生 · ' + y + ' 年' + xst.provinces.join('、') + '（' + xst.positions + ' 岗，持续补充）';
     } else if (exam === 'sydw') {
       var st = meta.stats[String(y)] || { positions: 0, quota: 0 };
       note = y + ' 年第一批集中招聘 · ' + st.positions + ' 岗 / ' + st.quota + ' 人';
     }
     $('#examNote').textContent = note;
 
-    var canGeo = exam === 'gk' || exam === 'sk';
+    var canGeo = exam === 'gk' || exam === 'sk' || exam === 'xd';
+    var canScore = exam === 'gk' || exam === 'sk';
+    var canRatio = exam === 'sk';
     $('.map-card').hidden = !canGeo;
     $('#provBtn').hidden = !canGeo;
     $('#citySel').hidden = !canGeo;
     var scoredLabel = $('#scoredOnly').closest('label');
-    if (scoredLabel) scoredLabel.hidden = !canGeo;
+    if (scoredLabel) scoredLabel.hidden = !canScore;
     var scoreOpt = $('#sortSel').querySelector('option[value="score"]');
-    if (scoreOpt) scoreOpt.disabled = !canGeo;
+    if (scoreOpt) scoreOpt.disabled = !canScore;
     var ratioOpt = $('#sortSel').querySelector('option[value="ratio"]');
-    if (ratioOpt) ratioOpt.disabled = !canGeo;
-    if (!canGeo && ($('#sortSel').value === 'score' || $('#sortSel').value === 'ratio')) {
+    if (ratioOpt) ratioOpt.disabled = !canRatio;
+    if ((!canScore && $('#sortSel').value === 'score') || (!canRatio && $('#sortSel').value === 'ratio')) {
       $('#sortSel').value = 'fit';
       state.filters.sort = 'fit';
     }
@@ -292,7 +297,7 @@
   function renderCityOptions() {
     var sel = $('#citySel');
     if (!sel) return;
-    var canGeo = state.exam === 'gk' || state.exam === 'sk';
+    var canGeo = state.exam === 'gk' || state.exam === 'sk' || state.exam === 'xd';
     sel.hidden = !canGeo;
     if (!canGeo) {
       sel.innerHTML = '<option value="">城市：全部</option>';
@@ -451,7 +456,7 @@
       }
       var tags = '<span class="tag blue">' + esc(v.g) + '</span>' +
         (state.exam === 'gk' ? '<span class="tag">' + esc(v.w) + '</span>' : '') +
-        (state.exam === 'sk' && v.city ? '<span class="tag">' + esc(v.city) + '</span>' : '') +
+        ((state.exam === 'sk' || state.exam === 'xd') && v.city ? '<span class="tag">' + esc(v.city) + '</span>' : '') +
         (v.r ? '<span class="tag">' + (state.exam === 'gk' ? '面试 ' : '比例 ') + esc(v.r) + '</span>' : '') +
         (r.score != null ? '<span class="tag score">进面 ' + r.score + '</span>' : '') +
         (r.ratio ? '<span class="tag ratio">报录 ' + (r.ratio >= 10 ? Math.round(r.ratio) : r.ratio.toFixed(1)) + ':1</span>' : '') +
@@ -460,7 +465,7 @@
         r.hitTags.map(function (t) { return '<span class="interest-tag">' + esc(t) + '</span>'; }).join('');
       return '<article class="card" data-idx="' + (start + idx) + '" tabindex="0" role="button">' +
         '<div class="card-main">' +
-        '<div class="card-kicker">' + esc(v.d) + ' · ' + esc(v.b) + '</div>' +
+        '<div class="card-kicker">' + esc(v.d) + (v.b ? ' · ' + esc(v.b) : '') + '</div>' +
         '<div class="card-title">' + esc(v.p) + '<span class="qty">招 ' + v.q + '</span></div>' +
         '<div class="card-tags">' + tags + '</div>' +
         '<div class="card-sub"><span>' + esc(v.code) + '</span><span>' + esc(org) + '</span></div>' +
@@ -581,7 +586,7 @@
 
   function renderDrawer(r) {
     var v = r.v;
-    $('#dKicker').textContent = v.d + ' · ' + v.b;
+    $('#dKicker').textContent = v.d + (v.b ? ' · ' + v.b : '');
     $('#dTitle').textContent = v.p;
     $('#dTags').innerHTML =
       '<span class="tag blue">招 ' + v.q + ' 人</span>' +
@@ -610,6 +615,9 @@
     }
     if (r.warns.length) {
       r.warns.forEach(function (w) { lines.push(['warn', w]); });
+    }
+    if (state.exam === 'xd') {
+      lines.push(['warn', '选调生限指定高校范围，请核对毕业院校是否符合公告名单']);
     }
     $('#dMatch').innerHTML = '<h3>匹配结论</h3>' + lines.map(function (l) {
       return '<div class="match-line"><span class="mk mk-' + l[0] + '">' + (l[0] === 'ok' ? '✓' : '△') +
