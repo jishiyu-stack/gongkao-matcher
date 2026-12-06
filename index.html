@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css?v=31">
+<link rel="stylesheet" href="css/app.css?v=34">
 </head>
 <body>
 
@@ -284,6 +284,14 @@
     </div>
 
     <div class="panel">
+      <div class="panel-head"><h3>筛选方案</h3></div>
+      <div class="prose">
+        <p>当前考试类型、年份和筛选条件会自动保存在本机，下次打开自动恢复；也可以复制链接分享给别人（不含个人档案）。</p>
+        <button type="button" class="btn" id="copyShare">复制当前筛选链接</button>
+      </div>
+    </div>
+
+    <div class="panel">
       <div class="panel-head"><h3>本地数据</h3></div>
       <div class="prose">
         <p>你的档案、收藏、备注只保存在这台设备的浏览器里，不会上传。换设备需要重新设置。</p>
@@ -467,8 +475,27 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="js/matcher.js?v=31" defer></script>
-<script src="js/map.js?v=31" defer></script>
-<script src="js/app.js?v=31" defer></script>
+<div class="compare-bar" id="compareBar" hidden>
+  <span class="compare-count" id="compareCount">已选 0 个</span>
+  <button type="button" class="btn" id="compareOpen">开始对比</button>
+  <button type="button" class="link-btn" id="compareClear">清空</button>
+</div>
+
+<div class="modal" id="compareModal" hidden>
+  <div class="modal-card compare-modal">
+    <div class="modal-head">
+      <div>
+        <h2>岗位对比</h2>
+        <p>最多 4 个岗位，横向核对地点、学历、专业、分数和限制条件。</p>
+      </div>
+      <button type="button" class="icon-btn" id="compareClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body compare-body" id="compareBody"></div>
+  </div>
+</div>
+
+<script src="js/matcher.js?v=34" defer></script>
+<script src="js/map.js?v=34" defer></script>
+<script src="js/app.js?v=34" defer></script>
 </body>
 </html>

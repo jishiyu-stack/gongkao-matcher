@@ -53,6 +53,7 @@
     counts: { ok: 0, pending: 0, fail: 0 },
     eligibleQuota: 0,
     failCache: null,
+    compare: [],
     trends: {},
     trendMap: {},
     trendTabLoaded: {},
@@ -327,6 +328,7 @@
     state.filtered = out;
     renderResults();
     renderActiveFilters();
+    scheduleSave();
     syncMap();
   }
 
@@ -581,6 +583,8 @@
         '<div class="card-side">' +
         '<div class="comp"><span class="comp-num">' + r.comp + '</span><span class="comp-lab">竞争参考/100</span></div>' +
         '<span class="comp-basis">' + basisLabel(r) + '</span>' +
+        '<button type="button" class="card-compare' + (isCompared(r) ? ' on' : '') + '" data-idx="' + (start + idx) + '">' +
+        (isCompared(r) ? '已选' : '对比') + '</button>' +
         '</div></article>';
     }).join('');
 
@@ -695,9 +699,10 @@
     document.body.classList.remove('locked');
   }
 
-  function sourceInfoHTML() {
+  function sourceInfoHTML(r) {
     var year = state.year;
     var tail = ' · 数据更新：2026-12-06';
+    if (r && r.v && r.v.code) tail += ' · 职位代码 ' + r.v.code + '（可在官方职位表中按代码检索）';
     if (state.exam === 'gk') {
       return '国家公务员局 · ' + year + ' 年度考试录用公务员专题：<a href="http://bm.scs.gov.cn/kl' + year +
         '" target="_blank" rel="noopener">官方职位表入口</a>' + tail;
@@ -789,7 +794,7 @@
     $('#dIntroWrap').hidden = true;
     $('#dNote').textContent = '';
     $('#dIntro').textContent = '';
-    $('#dSource').innerHTML = sourceInfoHTML();
+    $('#dSource').innerHTML = sourceInfoHTML(r);
     $('#dTrend').innerHTML = '<span class="hint">加载中…</span>';
 
     var query = v.d + ' ' + v.b + ' ' + v.p + ' 进面分数 报名人数';
@@ -908,6 +913,92 @@
     saveFavs();
     updateFavBtn(r);
     renderFavs();
+  }
+
+  function compareKey(r) {
+    return state.exam + '|' + state.year + '|' + r.v.code + '|' + r.v.d;
+  }
+
+  function isCompared(r) {
+    var k = compareKey(r);
+    return state.compare.some(function (x) { return x.key === k; });
+  }
+
+  function toggleCompare(r) {
+    var k = compareKey(r);
+    var i = state.compare.findIndex(function (x) { return x.key === k; });
+    if (i >= 0) {
+      state.compare.splice(i, 1);
+    } else {
+      if (state.compare.length >= 4) {
+        toast('最多同时对比 4 个岗位');
+        return;
+      }
+      state.compare.push({
+        key: k, exam: state.exam, year: state.year, code: r.v.code,
+        d: r.v.d, b: r.v.b, p: r.v.p, q: r.v.q, g: r.v.g, g2: r.v.g2,
+        m: r.v.m, city: r.v.city, w: r.v.w, score: r.score, ratio: r.ratio,
+        comp: r.comp, compBasis: r.compBasis, status: r.status, warns: r.warns.slice()
+      });
+    }
+    renderCompareBar();
+    syncCompareButtons();
+  }
+
+  function syncCompareButtons() {
+    $$('.card-compare').forEach(function (b) {
+      var r = state.filtered[parseInt(b.dataset.idx, 10)];
+      if (!r) return;
+      var on = isCompared(r);
+      b.classList.toggle('on', on);
+      b.textContent = on ? '已选' : '对比';
+    });
+  }
+
+  function renderCompareBar() {
+    var bar = $('#compareBar');
+    if (!bar) return;
+    bar.hidden = !state.compare.length;
+    $('#compareCount').textContent = '已选 ' + state.compare.length + ' 个 / 4';
+  }
+
+  function closeCompare() {
+    $('#compareModal').hidden = true;
+    document.body.classList.remove('locked');
+  }
+
+  function renderCompareModal() {
+    var body = $('#compareBody');
+    if (!body) return;
+    var cols = state.compare;
+    if (!cols.length) {
+      body.innerHTML = '<p class="hint">还没有选择岗位，回到列表点卡片上的「对比」。</p>';
+      return;
+    }
+    var rows = [
+      ['考试 / 年度', function (x) { return examName(x.exam) + ' ' + x.year; }],
+      ['单位 / 部门', function (x) { return x.d + (x.b ? ' · ' + x.b : ''); }],
+      ['职位', function (x) { return x.p; }],
+      ['招录人数', function (x) { return x.q + ' 人'; }],
+      ['学历 / 学位', function (x) { return x.g + ' / ' + (x.g2 || '无要求'); }],
+      ['专业', function (x) { return x.m.length > 80 ? x.m.slice(0, 80) + '…' : x.m; }],
+      ['城市', function (x) { return x.city || x.w; }],
+      ['进面分', function (x) { return x.score != null ? x.score + ' 分' : '—'; }],
+      ['报录比', function (x) { return x.ratio ? (x.ratio >= 10 ? Math.round(x.ratio) : x.ratio.toFixed(1)) + ':1' : '—'; }],
+      ['竞争参考', function (x) { return x.comp + '/100'; }],
+      ['匹配状态', function (x) {
+        return x.status === 'ok' ? '明确可报' : ('待核对 ' + x.warns.length + ' 项');
+      }],
+      ['待核对项', function (x) { return x.warns.length ? x.warns.join('；') : '无'; }]
+    ];
+    body.innerHTML = '<table class="compare-table"><thead><tr><th>项目</th>' + cols.map(function (x) {
+      return '<th><div class="compare-head-title">' + esc(x.p) + '</div><div class="hint">' +
+        esc(examName(x.exam)) + ' ' + x.year + '</div></th>';
+    }).join('') + '</tr></thead><tbody>' + rows.map(function (row) {
+      return '<tr><td>' + row[0] + '</td>' + cols.map(function (x) {
+        return '<td>' + esc(row[1](x)) + '</td>';
+      }).join('') + '</tr>';
+    }).join('') + '</tbody></table>';
   }
 
   function updateFavBtn(r) {
@@ -1315,6 +1406,105 @@
     if (view === 'fav') renderFavs();
   }
 
+  /* ---------- 视图保存 / 分享 ---------- */
+
+  var LS_VIEW = 'gk_last_view_v1';
+  var saveTimer = null;
+
+  function blankFilters() {
+    return {
+      q: '', provs: [], city: '', org: '', major: '', comp: 0, freshOnly: false,
+      quota3: false, scored: false, clearOnly: false, sort: 'fit'
+    };
+  }
+
+  function readLastView() {
+    try {
+      var v = JSON.parse(localStorage.getItem(LS_VIEW) || 'null');
+      return v && v.exam ? v : null;
+    } catch (e) { return null; }
+  }
+
+  function readShareView() {
+    var p = new URLSearchParams(location.search);
+    if (!p.get('exam') && !p.get('year')) return null;
+    return {
+      exam: p.get('exam') || 'gk',
+      year: parseInt(p.get('year'), 10) || 0,
+      strict: p.get('strict') === '1',
+      filters: {
+        q: p.get('q') || '',
+        provs: (p.get('prov') || '').split(',').filter(Boolean),
+        city: p.get('city') || '',
+        org: p.get('org') || '',
+        major: p.get('major') || '',
+        comp: parseInt(p.get('comp'), 10) || 0,
+        freshOnly: p.get('fresh') === '1',
+        quota3: p.get('quota') === '1',
+        scored: p.get('scored') === '1',
+        clearOnly: p.get('clear') === '1',
+        sort: p.get('sort') || 'fit'
+      }
+    };
+  }
+
+  function restoreView(v) {
+    if (!v || !state.index || !state.index.exams[v.exam]) return false;
+    var meta = state.index.exams[v.exam];
+    var y = parseInt(v.year, 10);
+    if (meta.years.indexOf(y) < 0) y = meta.years[0];
+    state.exam = v.exam;
+    state.year = y;
+    state.strictYear = !!v.strict;
+    var f = Object.assign(blankFilters(), v.filters || {});
+    if (!Array.isArray(f.provs)) f.provs = [];
+    state.filters = f;
+    $('#q').value = f.q || '';
+    $('#orgSel').value = f.org || '';
+    $('#majorSel').value = f.major || '';
+    $('#compSel').value = f.comp ? String(f.comp) : '';
+    $('#freshOnly').checked = !!f.freshOnly;
+    $('#quota3').checked = !!f.quota3;
+    $('#scoredOnly').checked = !!f.scored;
+    $('#clearOnly').checked = !!f.clearOnly;
+    $('#sortSel').value = f.sort || 'fit';
+    renderProvBtn();
+    return true;
+  }
+
+  function saveLastView() {
+    try {
+      localStorage.setItem(LS_VIEW, JSON.stringify({
+        exam: state.exam, year: state.year, strictYear: state.strictYear, filters: state.filters
+      }));
+    } catch (e) {}
+  }
+
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveLastView, 250);
+  }
+
+  function buildShareURL() {
+    var p = new URLSearchParams();
+    var f = state.filters;
+    p.set('exam', state.exam);
+    p.set('year', String(state.year));
+    if (state.strictYear) p.set('strict', '1');
+    if (f.q) p.set('q', f.q);
+    if (f.provs && f.provs.length) p.set('prov', f.provs.join(','));
+    if (f.city) p.set('city', f.city);
+    if (f.org) p.set('org', f.org);
+    if (f.major) p.set('major', f.major);
+    if (f.comp) p.set('comp', String(f.comp));
+    if (f.freshOnly) p.set('fresh', '1');
+    if (f.quota3) p.set('quota', '1');
+    if (f.scored) p.set('scored', '1');
+    if (f.clearOnly) p.set('clear', '1');
+    if (f.sort && f.sort !== 'fit') p.set('sort', f.sort);
+    return location.origin + location.pathname + '?' + p.toString();
+  }
+
   /* ---------- 初始化 ---------- */
 
   function init() {
@@ -1334,11 +1524,15 @@
         state.majors = majors;
         populate();
         populateMajors();
-        state.filters.provs = state.profile.provs.slice();
         updateBanner();
-        renderProvBtn();
         updateFavCount();
         renderFavs();
+
+        var shared = readShareView();
+        var restored = restoreView(shared);
+        if (!restored) restored = restoreView(readLastView());
+        if (!restored) state.filters.provs = state.profile.provs.slice();
+        renderProvBtn();
 
         var total = 0;
         Object.keys(idx.exams).forEach(function (e) {
@@ -1348,7 +1542,7 @@
         $('#dataTotal').textContent = fmt(total);
 
         $('#loading').hidden = false;
-        activateExam('gk').then(function () {
+        activateExam(state.exam, state.year).then(function () {
           $('#loading').hidden = true;
           if (!localStorage.getItem(LS_PROFILE)) openProfile();
         }).catch(function (e) {
@@ -1539,6 +1733,12 @@
     });
 
     $('#results').addEventListener('click', function (e) {
+      var cmp = e.target.closest('.card-compare');
+      if (cmp) {
+        var cr = state.filtered[parseInt(cmp.dataset.idx, 10)];
+        if (cr) toggleCompare(cr);
+        return;
+      }
       var fav = e.target.closest('.card-fav');
       if (fav) {
         var fr = state.filtered[parseInt(fav.dataset.idx, 10)];
@@ -1658,6 +1858,25 @@
 
     $('#exportFav').addEventListener('click', exportFavs);
     $('#copyFav').addEventListener('click', copyFavs);
+
+    $('#compareOpen').addEventListener('click', function () {
+      renderCompareModal();
+      $('#compareModal').hidden = false;
+      document.body.classList.add('locked');
+    });
+    $('#compareClose').addEventListener('click', closeCompare);
+    $('#compareModal').addEventListener('click', function (e) {
+      if (e.target.id === 'compareModal') closeCompare();
+    });
+    $('#compareClear').addEventListener('click', function () {
+      state.compare = [];
+      renderCompareBar();
+      syncCompareButtons();
+    });
+    $('#copyShare').addEventListener('click', function () {
+      copyText(buildShareURL());
+      toast('筛选链接已复制');
+    });
     $('#clearFav').addEventListener('click', function () {
       if (!state.favs.length) return;
       if (confirm('确定清空全部收藏？')) {
@@ -1711,7 +1930,7 @@
 
     $('#clearLocal').addEventListener('click', function () {
       if (!confirm('清除后档案、收藏、备注都会丢失，确定吗？')) return;
-      [LS_PROFILE, LS_FAV, LS_HIS].forEach(function (k) { localStorage.removeItem(k); });
+      [LS_PROFILE, LS_FAV, LS_HIS, LS_VIEW].forEach(function (k) { localStorage.removeItem(k); });
       state.favs = [];
       state.history = [];
       state.profile = Object.assign({}, DEFAULT_PROFILE);
@@ -1725,7 +1944,8 @@
 
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
-      if (!$('#profileModal').hidden) closeProfile();
+      if (!$('#compareModal').hidden) closeCompare();
+      else if (!$('#profileModal').hidden) closeProfile();
       else if (!$('#drawer').hidden) closeDrawer();
       else if (!$('#provPop').hidden) $('#provPop').hidden = true;
     });
